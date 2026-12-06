@@ -436,6 +436,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     job.then(function () {
       if (S.tab !== tab || S.sub !== sub) return;
       main.innerHTML = renderView();
+      if (tab === 'heute' && isChef()) refreshNews();
     }).catch(function (e) {
       if (S.tab !== tab) return;
       main.innerHTML = '<div class="empty">Das hat nicht geklappt:<br>' + esc(e.message) + '<div class="actions" style="justify-content:center"><button class="btn small" data-act="reload">Nochmal versuchen</button></div></div>';
@@ -551,6 +552,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     }
     items.sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : a.t < b.t ? -1 : a.t > b.t ? 1 : 0; });
     h += items.length ? items.map(function (x) { return x.html; }).join('') : '<div class="empty">Nichts geplant.</div>';
+    if (isChef()) h += '<h2>News</h2><div id="newsbox">' + newsHtml() + '</div>';
     return h;
   }
   /* ---------- Woche und Plan ---------- */
@@ -867,6 +869,36 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   /* ---------- Objekte und Team (Chef) ---------- */
 
 
+
+
+  /* ---------- News (Chef) ---------- */
+  function ago(iso) {
+    if (!iso) return '';
+    var m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+    if (m < 1) return 'gerade eben';
+    if (m < 60) return 'vor ' + m + ' Min.';
+    if (m < 1440) return 'vor ' + Math.round(m / 60) + ' Std.';
+    return 'vor ' + Math.round(m / 1440) + ' Tg.';
+  }
+  function newsList(title, list) {
+    if (!list || !list.length) return '';
+    return '<div class="card"><div class="label" style="margin-bottom:4px">' + esc(title) + '</div>' + list.slice(0, 5).map(function (n) {
+      return '<a class="todo" style="display:block;text-decoration:none;color:inherit" href="' + esc(n.link) + '" target="_blank" rel="noopener noreferrer"><b>' + esc(n.title) + '</b><div class="muted">' + esc(n.source || '') + (n.date ? ' · ' + esc(ago(n.date)) : '') + '</div></a>';
+    }).join('') + '</div>';
+  }
+  function newsHtml() {
+    var n = S.d.news;
+    if (n === undefined) return '<div class="empty">Lade News …</div>';
+    if (!n || (!n.de.length && !n.region.length)) return '<div class="empty">News sind gerade nicht erreichbar.</div>';
+    return newsList('Region Remscheid und Wuppertal', n.region) + newsList('Deutschland', n.de);
+  }
+  function refreshNews() {
+    if (S.d.news && S.d.newsAt && Date.now() - S.d.newsAt < 600000) return;
+    fetch('/api/news').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (j) {
+      S.d.news = j && j.de ? j : null; S.d.newsAt = Date.now();
+      var box = $('newsbox'); if (box) box.innerHTML = newsHtml();
+    });
+  }
 
   /* ---------- Kalender und Aufgaben ---------- */
   function monthRange(key) {
