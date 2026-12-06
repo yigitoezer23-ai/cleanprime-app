@@ -281,7 +281,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   }
 
   /* ---------- Zustand ---------- */
-  var S = { profile: null, tab: 'heute', sub: null, d: {}, showJobForm: false, confirmDel: null, editEntry: null, month: monthKey(new Date()), busy: false, week: isoDate(mondayOf(new Date())), planView: 'woche', editSite: null, confirmSite: null, confirmLeave: null, q: null, confirmQ: null };
+  var S = { profile: null, tab: 'heute', sub: null, d: {}, showJobForm: false, confirmDel: null, editEntry: null, month: monthKey(new Date()), busy: false, week: isoDate(mondayOf(new Date())), planView: 'woche', editSite: null, confirmSite: null, confirmLeave: null, q: null, confirmQ: null, insp: null, confirmI: null, confirmP: null, quoteNotes: null };
   function isChef() { return !!S.profile && S.profile.role === 'chef'; }
   function tabsFor() {
     return isChef()
@@ -400,7 +400,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
   /* ---------- Navigation ---------- */
   function go(tab, sub) {
-    S.tab = tab; S.sub = sub || null; S.showJobForm = false; S.confirmDel = null; S.editEntry = null; S.editSite = null; S.confirmSite = null; S.confirmLeave = null; S.q = null; S.confirmQ = null;
+    S.tab = tab; S.sub = sub || null; S.showJobForm = false; S.confirmDel = null; S.editEntry = null; S.editSite = null; S.confirmSite = null; S.confirmLeave = null; S.q = null; S.confirmQ = null; S.insp = null; S.confirmI = null; S.confirmP = null; S.quoteNotes = null;
     drawNav(); loadView();
   }
   function loadView() {
@@ -416,6 +416,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     else if (tab === 'mehr' && sub === 'objekte') job = loadObjekte();
     else if (tab === 'mehr' && sub === 'team') job = loadTeam();
     else if (tab === 'mehr' && sub === 'angebote') job = loadAngebote();
+    else if (tab === 'mehr' && sub === 'besichtigungen') job = loadBesichtigungen();
     else job = Promise.resolve();
     job.then(function () {
       if (S.tab !== tab || S.sub !== sub) return;
@@ -439,8 +440,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       if (S.sub === 'objekte') return backBtn() + viewObjekte();
       if (S.sub === 'team') return backBtn() + viewTeam();
       if (S.sub === 'angebote') return backBtn() + viewAngebote();
+      if (S.sub === 'besichtigungen') return backBtn() + viewBesichtigungen();
       return '<h2>Mehr</h2>' +
         '<button class="tile" data-act="sub" data-sub="angebote"><b>Angebote</b><span class="muted">Angebote schreiben und als PDF sichern</span></button>' +
+        '<button class="tile" data-act="sub" data-sub="besichtigungen"><b>Besichtigungen</b><span class="muted">Fotos und Notizen beim Kunden festhalten</span></button>' +
         '<button class="tile" data-act="sub" data-sub="fotos"><b>Fotos</b><span class="muted">Bilder deiner Mitarbeiter ansehen</span></button>' +
         '<button class="tile" data-act="sub" data-sub="objekte"><b>Objekte</b><span class="muted">Kunden und Adressen verwalten</span></button>' +
         '<button class="tile" data-act="sub" data-sub="team"><b>Team</b><span class="muted">Namen ändern und Zugänge sperren</span></button>';
@@ -825,6 +828,94 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
   /* ---------- Objekte und Team (Chef) ---------- */
 
+
+  /* ---------- Besichtigungen ---------- */
+  function loadBesichtigungen() {
+    return api('GET', 'inspections?select=*,inspection_photos(id)&order=visit_date.desc,created_at.desc&limit=100').then(function (r) {
+      S.d.insps = r;
+      if (S.insp && S.insp.id) {
+        return api('GET', 'inspection_photos?select=*&inspection_id=eq.' + S.insp.id + '&order=created_at.asc').then(function (ph) {
+          S.d.iphotos = ph;
+          return signedUrls(ph.map(function (p) { return p.path; })).then(function (m) { S.d.iurls = m; });
+        });
+      }
+      S.d.iphotos = []; S.d.iurls = {};
+    });
+  }
+  function readI() {
+    var q = S.insp; if (!q || !$('i-name')) return;
+    q.customer_name = $('i-name').value.trim(); q.customer_address = $('i-addr').value;
+    q.visit_date = $('i-date').value; q.notes = $('i-notes').value;
+  }
+  function viewBesichtigungen() {
+    var q = S.insp;
+    if (!q) {
+      var list = S.d.insps || [];
+      var h = '<div class="row" style="margin-top:22px;align-items:center"><h3 style="font-size:1.15rem">Besichtigungen</h3><button class="btn small" data-act="inew">Neue Besichtigung</button></div>';
+      if (!list.length) return h + '<div class="empty" style="margin-top:12px">Noch keine Besichtigungen.</div>';
+      return h + list.map(function (x) {
+        var n = (x.inspection_photos || []).length;
+        return '<div class="card" style="margin-top:10px"><div class="row"><div><b>' + esc(x.customer_name) + '</b><div class="muted">' + esc(deDate(x.visit_date)) + ' · ' + n + ' Foto' + (n === 1 ? '' : 's') + '</div></div>' +
+          '<button class="btn small" data-act="iopen" data-id="' + esc(x.id) + '">Öffnen</button></div></div>';
+      }).join('');
+    }
+    var h2 = '<div class="row" style="margin-top:22px;align-items:center"><h3 style="font-size:1.15rem">' + (q.id ? 'Besichtigung' : 'Neue Besichtigung') + '</h3><button class="btn small ghost" data-act="iback">‹ Liste</button></div>';
+    h2 += '<div class="card" style="margin-top:10px">' +
+      '<label class="f" for="i-name" style="margin-top:0">Kunde (Name oder Firma)</label><input type="text" id="i-name" value="' + esc(q.customer_name) + '">' +
+      '<label class="f" for="i-addr">Adresse</label><textarea id="i-addr" rows="2">' + esc(q.customer_address) + '</textarea>' +
+      '<label class="f" for="i-date">Datum</label><input type="date" id="i-date" value="' + esc(q.visit_date) + '">' +
+      '<label class="f" for="i-notes">Notizen <span class="muted">(Tipp: Mikrofon-Symbol auf der Tastatur zum Diktieren)</span></label><textarea id="i-notes" rows="6" placeholder="z. B. 6 Fenster Süd, Treppenhaus 3 Etagen, Zugang über Hof …">' + esc(q.notes) + '</textarea>' +
+      '<button class="btn full" style="margin-top:12px" data-act="isave">Speichern</button></div>';
+    if (!q.id) return h2 + '<div class="empty">Speichere zuerst, dann kannst du Fotos hinzufügen.</div>';
+    h2 += '<h3 style="font-size:1.05rem;margin-top:18px">Fotos</h3><div class="card"><label class="f" for="ip-file" style="margin-top:0">Foto aufnehmen oder auswählen</label><input type="file" id="ip-file" accept="image/*" multiple></div>';
+    var ph = S.d.iphotos || [];
+    h2 += ph.length ? ph.map(function (p) {
+      var u = (S.d.iurls || {})[p.path], id = esc(p.id);
+      return '<div class="card">' + (u ? '<img src="' + esc(u) + '" alt="Foto" style="width:100%;max-height:340px;object-fit:cover;border-radius:10px;display:block">' : '') +
+        '<label class="f">Notiz zum Foto</label><input type="text" data-pnote="' + id + '" value="' + esc(p.note || '') + '" placeholder="z. B. Fenster Süd, 6 Stück">' +
+        '<div class="actions">' + (S.confirmP === p.id ? '<button class="btn small danger" data-act="pdel" data-id="' + id + '">Wirklich entfernen</button><button class="btn small ghost" data-act="pdelno">Abbrechen</button>'
+          : '<button class="btn small ghost" data-act="pdelask" data-id="' + id + '">Foto entfernen</button>') + '</div></div>';
+    }).join('') : '<div class="empty">Noch keine Fotos.</div>';
+    h2 += '<button class="btn full" style="margin-top:14px" data-act="iquote">Angebot daraus erstellen</button>' +
+      '<div class="actions" style="margin-top:10px">' + (S.confirmI ? '<button class="btn small danger" data-act="idel">Besichtigung wirklich löschen</button><button class="btn small ghost" data-act="idelno">Abbrechen</button>'
+        : '<button class="btn small ghost" data-act="idelask">Besichtigung löschen</button>') + '</div>';
+    return h2;
+  }
+  function inspBody() {
+    var q = S.insp;
+    return { customer_name: q.customer_name, customer_address: q.customer_address || null, visit_date: q.visit_date, notes: q.notes || null };
+  }
+  function saveInsp(silent) {
+    readI(); var q = S.insp;
+    if (!q.customer_name) { toast('Bitte den Kunden eintragen.', true); return Promise.reject(new Error('x')); }
+    return api(q.id ? 'PATCH' : 'POST', q.id ? 'inspections?id=eq.' + q.id : 'inspections', inspBody()).then(function (rows) {
+      if (!q.id && rows && rows[0]) q.id = rows[0].id;
+      if (!silent) toast('Gespeichert.');
+    });
+  }
+  function uploadInspPhotos(files) {
+    var list = Array.prototype.slice.call(files), uid = session.user.id, n = 0, q = S.insp;
+    if (!list.length || !q || !q.id) return;
+    readI();
+    toast('Lade ' + list.length + ' Foto' + (list.length > 1 ? 's' : '') + ' hoch …');
+    api('PATCH', 'inspections?id=eq.' + q.id, inspBody()).then(function () {
+      return list.reduce(function (chain, f) {
+        return chain.then(function () {
+          return shrink(f).then(function (blob) {
+            var path = uid + '/insp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.jpg';
+            return uploadPhoto(path, blob).then(function () { return api('POST', 'inspection_photos', { inspection_id: q.id, path: path }); });
+          }).then(function () { n++; });
+        });
+      }, Promise.resolve());
+    }).then(function () { toast(n + ' Foto' + (n > 1 ? 's' : '') + ' gespeichert.'); loadView(); })
+      .catch(function (e) { toast(e.message, true); if (n) loadView(); });
+  }
+  function removeStorage(path) {
+    return ensureToken().then(function () {
+      return fetch(SB_URL + '/storage/v1/object/photos/' + path, { method: 'DELETE', headers: authHeaders({}) });
+    }).catch(function () {});
+  }
+
   /* ---------- Angebote ---------- */
   var FIRMA = {
     sender: 'CleanPrime Gebäudeservice, Inh. Yigit Özer, Strucker Str. 1, 42859 Remscheid',
@@ -888,6 +979,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     var q = S.q, tt = calcQ(q);
     var h = '<div class="row" style="margin-top:22px;align-items:center"><h3 style="font-size:1.15rem">' + (q.id ? 'Angebot bearbeiten' : 'Neues Angebot') + '</h3><button class="btn small ghost" data-act="qcancel">Abbrechen</button></div>';
     h += '<div class="card" style="margin-top:10px">' +
+      (S.quoteNotes ? '<div class="empty" style="text-align:left;margin-bottom:12px"><b>Notizen aus der Besichtigung</b> <span class="muted">(nur für dich, nicht auf dem Angebot)</span><div style="white-space:pre-line;margin-top:4px">' + esc(S.quoteNotes) + '</div></div>' : '') +
       '<div class="muted">Angebots-Nr.: <b>' + (q.id ? esc(q.number) : 'wird beim Speichern automatisch vergeben') + '</b></div>' +
       '<label class="f" for="q-name">Kunde (Name oder Firma)</label><input type="text" id="q-name" placeholder="z. B. Fam. Hoberg" value="' + esc(q.customer_name) + '">' +
       '<label class="f" for="q-addr">Adresse (Straße, PLZ Ort)</label><textarea id="q-addr" rows="3">' + esc(q.customer_address) + '</textarea>' +
@@ -939,7 +1031,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       });
     };
     go2(0).then(function () {
-      S.busy = false; S.q = null; toast('Angebot gespeichert.'); loadView();
+      S.busy = false; S.q = null; S.quoteNotes = null; toast('Angebot gespeichert.'); loadView();
     }).catch(function (e) { S.busy = false; toast(e.message, true); });
   }
   function docHtml(q) {
@@ -1071,8 +1163,38 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (a === 'editentry') { S.editEntry = id; rerender(); return; }
     if (a === 'canceledit') { S.editEntry = null; rerender(); return; }
     if (a === 'saveentry') { saveEntry(id); return; }
+    if (a === 'inew') { S.insp = { id: null, customer_name: '', customer_address: '', visit_date: isoDate(new Date()), notes: '' }; rerender(); return; }
+    if (a === 'iback') { S.insp = null; S.confirmI = null; S.confirmP = null; loadView(); return; }
+    if (a === 'iopen') { var ii = (S.d.insps || []).filter(function (x) { return x.id === id; })[0]; if (ii) { S.insp = JSON.parse(JSON.stringify(ii)); loadView(); } return; }
+    if (a === 'isave') { var wasNew = !S.insp.id; saveInsp(false).then(function () { if (wasNew) loadView(); }).catch(function () {}); return; }
+    if (a === 'pdelask') { readI(); S.confirmP = id; rerender(); return; }
+    if (a === 'pdelno') { readI(); S.confirmP = null; rerender(); return; }
+    if (a === 'pdel') {
+      var pp = (S.d.iphotos || []).filter(function (x) { return x.id === id; })[0];
+      api('DELETE', 'inspection_photos?id=eq.' + id).then(function () { if (pp) removeStorage(pp.path); S.confirmP = null; loadView(); }).catch(function (e) { toast(e.message, true); });
+      return;
+    }
+    if (a === 'idelask') { readI(); S.confirmI = true; rerender(); return; }
+    if (a === 'idelno') { readI(); S.confirmI = false; rerender(); return; }
+    if (a === 'idel') {
+      var paths = (S.d.iphotos || []).map(function (x) { return x.path; });
+      api('DELETE', 'inspections?id=eq.' + S.insp.id).then(function () { paths.forEach(removeStorage); S.insp = null; S.confirmI = false; toast('Besichtigung gelöscht.'); loadView(); }).catch(function (e) { toast(e.message, true); });
+      return;
+    }
+    if (a === 'iquote') {
+      saveInsp(true).then(function () {
+        var src = S.insp;
+        S.tab = 'mehr'; S.sub = 'angebote'; S.insp = null;
+        loadAngebote().then(function () {
+          S.q = newQuote(); S.q.customer_name = src.customer_name; S.q.customer_address = src.customer_address || '';
+          S.quoteNotes = src.notes || null;
+          drawNav(); rerender(); window.scrollTo(0, 0);
+        });
+      }).catch(function () {});
+      return;
+    }
     if (a === 'qnew') { S.q = newQuote(); rerender(); return; }
-    if (a === 'qcancel') { S.q = null; rerender(); return; }
+    if (a === 'qcancel') { S.q = null; S.quoteNotes = null; rerender(); return; }
     if (a === 'qedit') { var qq = (S.d.quotes || []).filter(function (x) { return x.id === id; })[0]; if (qq) { S.q = JSON.parse(JSON.stringify(qq)); rerender(); window.scrollTo(0, 0); } return; }
     if (a === 'qview') { var q2 = (S.d.quotes || []).filter(function (x) { return x.id === id; })[0]; if (q2) openDoc(q2); return; }
     if (a === 'qsave') { saveQuote(); return; }
@@ -1110,7 +1232,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       api('PATCH', 'job_tasks?id=eq.' + id, { done: val }).catch(function (e) { t.checked = !val; toast(e.message, true); });
       return;
     }
-    if (t.id === 'ph-file') { uploadFiles(t.files); t.value = ''; }
+    if (t.id === 'ph-file') { uploadFiles(t.files); t.value = ''; return; }
+    if (t.id === 'ip-file') { uploadInspPhotos(t.files); t.value = ''; return; }
+    if (t.getAttribute && t.getAttribute('data-pnote')) {
+      api('PATCH', 'inspection_photos?id=eq.' + t.getAttribute('data-pnote'), { note: t.value.trim() || null }).catch(function (e) { toast(e.message, true); });
+      return;
+    }
   });
 
   /* ---------- Start ---------- */
