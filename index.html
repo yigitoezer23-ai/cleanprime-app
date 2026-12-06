@@ -322,7 +322,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   }
 
   /* ---------- Zustand ---------- */
-  var S = { profile: null, tab: 'heute', sub: null, d: {}, showJobForm: false, confirmDel: null, editEntry: null, month: monthKey(new Date()), busy: false, week: isoDate(mondayOf(new Date())), planView: 'woche', editSite: null, confirmSite: null, confirmLeave: null, q: null, confirmQ: null, insp: null, confirmI: null, confirmP: null, quoteNotes: null, calMonth: monthKey(new Date()), calDay: isoDate(new Date()), kv: 'kal', evForm: null, todoForm: false, showDone: false, confirmEv: null };
+  var S = { profile: null, tab: 'heute', sub: null, d: {}, showJobForm: false, confirmDel: null, editEntry: null, month: monthKey(new Date()), busy: false, week: isoDate(mondayOf(new Date())), planView: 'woche', editSite: null, confirmSite: null, confirmLeave: null, q: null, confirmQ: null, insp: null, confirmI: null, confirmP: null, quoteNotes: null, warnOk: false, calMonth: monthKey(new Date()), calDay: isoDate(new Date()), kv: 'kal', evForm: null, todoForm: false, showDone: false, confirmEv: null };
   function isChef() { return !!S.profile && S.profile.role === 'chef'; }
   function tabsFor() {
     return isChef()
@@ -616,7 +616,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     return Promise.all([
       jobsP,
       api('GET', 'sites?select=*&order=name.asc').then(function (r) { S.d.sites = r; }),
-      api('GET', 'profiles?select=id,name,role,active&order=name.asc').then(function (r) { S.d.staff = r; })
+      api('GET', 'profiles?select=*&order=name.asc').then(function (r) { S.d.staff = r; })
     ]);
   }
   function weekHtml() {
@@ -629,6 +629,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       var ds = isoDate(addDays(new Date(a + 'T12:00:00'), i));
       var dj = jobs.filter(function (j) { return j.job_date === ds; });
       h += '<div class="label day' + (ds === today ? ' today' : '') + '">' + (ds === today ? 'Heute · ' : '') + esc(dayLabel(ds)) + '</div>';
+      if (isChef()) {
+        var wk = (S.d.staff || []).filter(function (p) { return p.active && p.role !== 'chef' && workDays(p).length < 7 && workDays(p).indexOf(wdOf(ds)) >= 0; }).map(function (p) { return p.name || '?'; });
+        if (wk.length) h += '<div class="muted" style="margin:-4px 2px 6px">Arbeitstag: ' + esc(wk.join(', ')) + '</div>';
+      }
       (S.d.weekleave || []).filter(function (x) { return x.from_date <= ds && x.to_date >= ds; }).forEach(function (x) {
         h += '<div class="card" style="border-left:4px solid var(--green);padding:10px 14px"><b>' + esc(x.profiles ? x.profiles.name : '') + '</b> <span class="muted">hat Urlaub</span></div>';
       });
@@ -665,6 +669,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       names.map(function (n, i) { return '<label class="wd"><input type="checkbox" class="jf-wd" value="' + i + '"' + (i === def ? ' checked' : '') + '><span>' + n + '</span></label>'; }).join('') +
       '</div><label class="f" for="jf-until">Wiederholen bis</label><input type="date" id="jf-until" value="' + isoDate(addDays(new Date(), 56)) + '">' +
       '<p class="muted" style="margin:8px 0 0">Die App legt für jeden Termin einen eigenen Einsatz an. Du kannst sie einzeln oder ab einem Tag löschen.</p></div>' +
+      '<div id="jf-warn" class="empty" style="margin-top:12px;border-color:var(--warn);color:var(--warn);text-align:left" hidden></div>' +
       '<label class="f" for="jf-price">Preis in Euro pro Einsatz (nur für dich sichtbar)</label><input type="number" id="jf-price" inputmode="decimal" min="0" step="0.01" placeholder="z. B. 180">' +
       '<label class="f" for="jf-tasks">Checkliste, eine Aufgabe pro Zeile</label><textarea id="jf-tasks" placeholder="Böden wischen&#10;Sanitärräume reinigen"></textarea>' +
       '<label class="f" for="jf-notes">Notiz</label><input type="text" id="jf-notes">' +
@@ -690,6 +695,15 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       }
       if (!dates.length) { toast('Im gewählten Zeitraum liegt kein Termin.', true); return; }
     }
+    var empP = (S.d.staff || []).filter(function (p) { return p.id === emp; })[0];
+    var bad = dates.filter(function (dt) { return workDays(empP).indexOf(wdOf(dt)) < 0; });
+    if (bad.length && !S.warnOk) {
+      var w = $('jf-warn');
+      w.textContent = (empP && empP.name ? empP.name : 'Diese Person') + ' arbeitet nicht am ' + WDN[wdOf(bad[0])] + (bad.length > 1 ? ' (und ' + (bad.length - 1) + ' weiteren Terminen)' : '') + '. Tippe noch einmal auf „Einsatz speichern“, wenn es trotzdem so sein soll.';
+      w.hidden = false; S.warnOk = true; w.scrollIntoView({ block: 'center' });
+      return;
+    }
+    S.warnOk = false;
     S.busy = true;
     var body = dates.map(function (dt) { return { site_id: site, job_date: dt, start_time: time || null, employee_id: emp, notes: notes || null }; });
     api('POST', 'jobs', body).then(function (rows) {
@@ -1313,6 +1327,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
         rerender();
       });
   }
+  var WDN = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+  function workDays(p) { return (p && p.work_days && p.work_days.length) ? p.work_days : [0, 1, 2, 3, 4, 5, 6]; }
+  function wdOf(ds) { return (new Date(ds + 'T12:00:00').getDay() + 6) % 7; }
   function loadTeam() { return api('GET', 'profiles?select=*&order=name.asc').then(function (r) { S.d.staff = r; }); }
   function viewTeam() {
     var h = '<h2>Team</h2><p class="muted">Neue Mitarbeiter legst du in Supabase unter Authentication → Users an. Danach erscheinen sie hier und du kannst den Namen ändern.</p>';
@@ -1320,6 +1337,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       var me = p.id === S.profile.id;
       h += '<div class="card"><div class="row"><span class="pill">' + (p.role === 'chef' ? 'Chef' : 'Mitarbeiter') + '</span>' + (p.active ? '<span class="pill ok">aktiv</span>' : '<span class="pill bad">gesperrt</span>') + '</div>' +
         '<label class="f" for="tn-' + esc(p.id) + '">Name</label><input type="text" id="tn-' + esc(p.id) + '" value="' + esc(p.name) + '">' +
+        '<label class="f">Arbeitstage</label><div class="wdays">' + ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(function (n, i) {
+          return '<button type="button" class="btn small ' + (workDays(p).indexOf(i) >= 0 ? '' : 'ghost') + '" data-act="wdtoggle" data-id="' + esc(p.id) + '" data-d="' + i + '" aria-pressed="' + (workDays(p).indexOf(i) >= 0) + '">' + n + '</button>';
+        }).join('') + '</div>' +
         '<div class="actions"><button class="btn small" data-act="savename" data-id="' + esc(p.id) + '">Name speichern</button>' +
         (me ? '' : '<button class="btn small ' + (p.active ? 'danger' : 'ghost') + '" data-act="toggleactive" data-id="' + esc(p.id) + '" data-on="' + (p.active ? '0' : '1') + '">' + (p.active ? 'Zugang sperren' : 'Zugang freigeben') + '</button>') + '</div></div>';
     });
@@ -1330,6 +1350,15 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   document.addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-act]'); if (!b) return;
     var a = b.getAttribute('data-act'), id = b.getAttribute('data-id');
+    if (a === 'wdtoggle') {
+      var pr = (S.d.staff || []).filter(function (x) { return x.id === id; })[0]; if (!pr) return;
+      var di = +b.getAttribute('data-d'), cur = workDays(pr).slice(), pos = cur.indexOf(di);
+      if (pos >= 0) { if (cur.length === 1) { toast('Mindestens ein Arbeitstag muss bleiben.', true); return; } cur.splice(pos, 1); } else cur.push(di);
+      cur.sort();
+      api('PATCH', 'profiles?id=eq.' + id, { work_days: cur }).then(function () { pr.work_days = cur; rerender(); })
+        .catch(function (e) { toast(/work_days|column/i.test(e.message) ? 'Bitte zuerst den SQL-Teil in Supabase ausführen.' : e.message, true); });
+      return;
+    }
     if (a === 'logout') { logout(''); return; }
     if (a === 'theme') { cycleTheme(); return; }
     if (a === 'tab') { go(b.getAttribute('data-tab')); return; }
@@ -1448,6 +1477,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   });
   document.addEventListener('change', function (ev) {
     var t = ev.target;
+    if (t.classList && t.classList.contains('jf-wd')) { S.warnOk = false; var wb2 = $('jf-warn'); if (wb2) wb2.hidden = true; }
+    if (t.id && t.id.indexOf('jf-') === 0) { S.warnOk = false; var wb = $('jf-warn'); if (wb) wb.hidden = true; }
     if (t.id === 'jf-rep') { var bx = $('jf-repbox'); if (bx) bx.hidden = t.value === '0'; return; }
     if (t.getAttribute && t.getAttribute('data-task')) {
       var id = t.getAttribute('data-task'), val = t.checked;
