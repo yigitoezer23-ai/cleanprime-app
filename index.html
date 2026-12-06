@@ -88,6 +88,14 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .login{max-width:420px;margin:0 auto;padding:calc(40px + env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-left,0px)) 40px}
 .login img{width:100%;max-width:300px;display:block;margin:0 auto 18px}
 .err-text{color:var(--bad);font-size:.88rem;margin-top:10px;min-height:1.2em}
+[hidden]{display:none!important}
+.wdays{display:flex;gap:6px;flex-wrap:wrap}
+.wd{position:relative;display:inline-flex}
+.wd input{position:absolute;opacity:0;pointer-events:none}
+.wd span{padding:9px 13px;border:1px solid var(--line);border-radius:10px;font-weight:700;font-size:.86rem;color:var(--muted);cursor:pointer;background:#fff}
+.wd input:checked+span{background:var(--blue);color:#fff;border-color:var(--blue)}
+.wd input:focus-visible+span{outline:2px solid var(--blue);outline-offset:2px}
+.today{color:var(--blue)}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 </style>
 </head>
@@ -114,9 +122,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   function dayLabel(s) {
     return new Date(s + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
   }
-  function shortDate(s) { var p = String(s).split('-'); return pad(+p[2]) + '.' + pad(+p[1]) + '.'; }
+  var WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+  function shortDate(s) { var p = String(s).split('-'); var d = new Date(+p[0], +p[1] - 1, +p[2], 12); return WD[d.getDay()] + ' ' + pad(+p[2]) + '.' + pad(+p[1]) + '.'; }
+  function mondayOf(d) { var x = new Date(d.getTime()); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; }
   function fmtTime(iso) { var d = new Date(iso); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
-  function fmtDayTime(iso) { var d = new Date(iso); return pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '. ' + fmtTime(iso); }
+  function fmtDayTime(iso) { var d = new Date(iso); return WD[d.getDay()] + ' ' + pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '. ' + fmtTime(iso); }
   function minutesBetween(a, b) { return Math.max(0, Math.round((new Date(b) - new Date(a)) / 60000)); }
   function hm(min) { return Math.floor(min / 60) + ':' + pad(min % 60) + ' h'; }
   function eur(n) { return Number(n).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' }); }
@@ -236,12 +246,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   }
 
   /* ---------- Zustand ---------- */
-  var S = { profile: null, tab: 'heute', sub: null, d: {}, showJobForm: false, confirmDel: null, editEntry: null, month: monthKey(new Date()), busy: false };
+  var S = { profile: null, tab: 'heute', sub: null, d: {}, showJobForm: false, confirmDel: null, editEntry: null, month: monthKey(new Date()), busy: false, week: isoDate(mondayOf(new Date())), planView: 'woche', editSite: null, confirmSite: null };
   function isChef() { return !!S.profile && S.profile.role === 'chef'; }
   function tabsFor() {
     return isChef()
       ? [['heute', 'Heute'], ['plan', 'Plan'], ['stunden', 'Stunden'], ['urlaub', 'Urlaub'], ['mehr', 'Mehr']]
-      : [['heute', 'Heute'], ['stunden', 'Stunden'], ['urlaub', 'Urlaub'], ['fotos', 'Fotos']];
+      : [['heute', 'Heute'], ['woche', 'Woche'], ['stunden', 'Stunden'], ['urlaub', 'Urlaub'], ['fotos', 'Fotos']];
   }
 
   /* ---------- Login ---------- */
@@ -355,7 +365,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
   /* ---------- Navigation ---------- */
   function go(tab, sub) {
-    S.tab = tab; S.sub = sub || null; S.showJobForm = false; S.confirmDel = null; S.editEntry = null;
+    S.tab = tab; S.sub = sub || null; S.showJobForm = false; S.confirmDel = null; S.editEntry = null; S.editSite = null; S.confirmSite = null;
     drawNav(); loadView();
   }
   function loadView() {
@@ -364,6 +374,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     var tab = S.tab, sub = S.sub, job;
     if (tab === 'heute') job = loadHeute();
     else if (tab === 'plan') job = loadPlan();
+    else if (tab === 'woche') job = loadWoche();
     else if (tab === 'stunden') job = isChef() ? loadStundenChef() : loadStundenStaff();
     else if (tab === 'urlaub') job = loadUrlaub();
     else if (tab === 'fotos' || (tab === 'mehr' && sub === 'fotos')) job = loadFotos();
@@ -383,6 +394,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     var t = S.tab;
     if (t === 'heute') return viewHeute();
     if (t === 'plan') return viewPlan();
+    if (t === 'woche') return viewWoche();
     if (t === 'stunden') return isChef() ? viewStundenChef() : viewStundenStaff();
     if (t === 'urlaub') return viewUrlaub();
     if (t === 'fotos') return viewFotos();
@@ -405,9 +417,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     var p = j.job_prices; if (Array.isArray(p)) p = p[0];
     return p && p.price != null ? p.price : null;
   }
+  function jobSel() {
+    return 'id,job_date,start_time,notes,employee_id,site_id,sites(name,address,notes),profiles(name),job_tasks(id,label,done,sort)' + (isChef() ? ',job_prices(price)' : '');
+  }
   function loadHeute() {
     var today = isoDate(new Date()), end = isoDate(addDays(new Date(), 7));
-    var sel = 'id,job_date,start_time,notes,employee_id,sites(name,address,notes),profiles(name),job_tasks(id,label,done,sort)' + (isChef() ? ',job_prices(price)' : '');
+    var sel = jobSel();
     var p1 = api('GET', 'jobs?select=' + sel + '&job_date=gte.' + today + '&job_date=lte.' + end + '&order=job_date.asc,start_time.asc');
     var p2 = isChef() ? api('GET', 'time_entries?select=started_at,profiles(name),sites(name)&ended_at=is.null') : Promise.resolve([]);
     return Promise.all([p1, p2]).then(function (r) {
@@ -430,7 +445,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     }
     if (chef && S.tab === 'plan') {
       h += '<div class="actions">' + (S.confirmDel === j.id
-        ? '<button class="btn small danger" data-act="deljob" data-id="' + esc(j.id) + '">Wirklich löschen</button><button class="btn small ghost" data-act="canceldel">Abbrechen</button>'
+        ? '<button class="btn small danger" data-act="deljob" data-id="' + esc(j.id) + '">Nur diesen löschen</button>' +
+          '<button class="btn small danger" data-act="delfrom" data-id="' + esc(j.id) + '">Diesen und alle folgenden</button>' +
+          '<button class="btn small ghost" data-act="canceldel">Abbrechen</button>'
         : '<button class="btn small ghost" data-act="askdel" data-id="' + esc(j.id) + '">Löschen</button>') + '</div>';
     }
     return h + '</div>';
@@ -457,17 +474,59 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     }).join('') : '<div class="empty">Nichts geplant.</div>';
     return h;
   }
-  function loadPlan() {
-    var today = isoDate(new Date()), end = isoDate(addDays(new Date(), 60));
-    return Promise.all([
-      api('GET', 'jobs?select=id,job_date,start_time,notes,employee_id,sites(name,address,notes),profiles(name),job_tasks(id,label,done,sort),job_prices(price)&job_date=gte.' + today + '&job_date=lte.' + end + '&order=job_date.asc,start_time.asc'),
-      api('GET', 'sites?select=*&order=name.asc'),
-      api('GET', 'profiles?select=id,name,role,active&order=name.asc')
-    ]).then(function (r) { S.d.plan = r[0].map(sortTasks); S.d.sites = r[1]; S.d.staff = r[2]; });
+  /* ---------- Woche und Plan ---------- */
+  function weekEnd(startIso) { return isoDate(addDays(new Date(startIso + 'T12:00:00'), 6)); }
+  function isoWeek(s) {
+    var d = new Date(s + 'T12:00:00');
+    d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7);
+    var w1 = new Date(d.getFullYear(), 0, 4, 12);
+    return 1 + Math.round(((d - w1) / 86400000 - 3 + (w1.getDay() + 6) % 7) / 7);
   }
+  function findJob(id) {
+    var all = (S.d.weekjobs || []).concat(S.d.plan || []);
+    return all.filter(function (j) { return j.id === id; })[0];
+  }
+  function loadWeekJobs() {
+    return api('GET', 'jobs?select=' + jobSel() + '&job_date=gte.' + S.week + '&job_date=lte.' + weekEnd(S.week) + '&order=job_date.asc,start_time.asc')
+      .then(function (r) { S.d.weekjobs = r.map(sortTasks); });
+  }
+  function loadWoche() { return loadWeekJobs(); }
+  function loadPlan() {
+    var jobsP;
+    if (S.planView === 'liste') {
+      var today = isoDate(new Date()), end = isoDate(addDays(new Date(), 60));
+      jobsP = api('GET', 'jobs?select=' + jobSel() + '&job_date=gte.' + today + '&job_date=lte.' + end + '&order=job_date.asc,start_time.asc')
+        .then(function (r) { S.d.plan = r.map(sortTasks); });
+    } else {
+      jobsP = loadWeekJobs();
+    }
+    return Promise.all([
+      jobsP,
+      api('GET', 'sites?select=*&order=name.asc').then(function (r) { S.d.sites = r; }),
+      api('GET', 'profiles?select=id,name,role,active&order=name.asc').then(function (r) { S.d.staff = r; })
+    ]);
+  }
+  function weekHtml() {
+    var jobs = S.d.weekjobs || [], today = isoDate(new Date()), a = S.week, b = weekEnd(S.week);
+    var h = '<div class="row" style="align-items:center;margin-top:14px"><button class="btn small ghost" data-act="week" data-d="-1" aria-label="Woche zurück">‹</button>' +
+      '<div class="center"><b>' + esc(shortDate(a).slice(3)) + ' bis ' + esc(shortDate(b).slice(3)) + '</b><div class="muted">Kalenderwoche ' + isoWeek(a) + '</div></div>' +
+      '<button class="btn small ghost" data-act="week" data-d="1" aria-label="Woche vor">›</button></div>';
+    h += '<div class="actions" style="justify-content:center"><button class="btn small ghost" data-act="week" data-d="0">Diese Woche</button></div>';
+    for (var i = 0; i < 7; i++) {
+      var ds = isoDate(addDays(new Date(a + 'T12:00:00'), i));
+      var dj = jobs.filter(function (j) { return j.job_date === ds; });
+      h += '<div class="label day' + (ds === today ? ' today' : '') + '">' + (ds === today ? 'Heute · ' : '') + esc(dayLabel(ds)) + '</div>';
+      h += dj.length ? dj.map(function (j) { return jobCard(j, !isChef()); }).join('') : '<div class="muted" style="padding:0 2px 6px">Frei</div>';
+    }
+    return h;
+  }
+  function viewWoche() { return weekHtml(); }
   function viewPlan() {
-    var h = '<div class="row" style="margin-top:22px"><h3 style="font-size:1.15rem">Plan</h3><button class="btn small" data-act="toggleform">' + (S.showJobForm ? 'Schließen' : 'Neuer Einsatz') + '</button></div>';
+    var h = '<div class="row" style="margin-top:22px;align-items:center"><h3 style="font-size:1.15rem">Plan</h3><button class="btn small" data-act="toggleform">' + (S.showJobForm ? 'Schließen' : 'Neuer Einsatz') + '</button></div>';
+    h += '<div class="actions"><button class="btn small' + (S.planView === 'woche' ? '' : ' ghost') + '" data-act="planview" data-v="woche">Woche</button>' +
+      '<button class="btn small' + (S.planView === 'liste' ? '' : ' ghost') + '" data-act="planview" data-v="liste">Liste</button></div>';
     if (S.showJobForm) h += jobForm();
+    if (S.planView === 'woche') return h + weekHtml();
     var plan = S.d.plan || [], last = '';
     if (!plan.length) h += '<div class="empty" style="margin-top:12px">Noch keine Einsätze geplant.</div>';
     plan.forEach(function (j) {
@@ -479,28 +538,63 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   function jobForm() {
     var sites = S.d.sites || [], staff = (S.d.staff || []).filter(function (p) { return p.active; });
     if (!sites.length) return '<div class="empty" style="margin-top:12px">Lege zuerst unter Mehr → Objekte ein Kundenobjekt an.</div>';
+    var names = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'], def = (new Date().getDay() + 6) % 7;
     return '<div class="card" style="margin-top:12px">' +
-      '<label class="f" for="jf-site">Objekt</label><select id="jf-site">' + sites.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>'; }).join('') + '</select>' +
-      '<div class="grid2"><div><label class="f" for="jf-date">Datum</label><input type="date" id="jf-date" value="' + isoDate(new Date()) + '"></div>' +
+      '<label class="f" for="jf-site" style="margin-top:0">Objekt</label><select id="jf-site">' + sites.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>'; }).join('') + '</select>' +
+      '<div class="grid2"><div><label class="f" for="jf-date">Datum (bei Serien: Start)</label><input type="date" id="jf-date" value="' + isoDate(new Date()) + '"></div>' +
       '<div><label class="f" for="jf-time">Uhrzeit</label><input type="time" id="jf-time" value="08:00"></div></div>' +
       '<label class="f" for="jf-emp">Mitarbeiter</label><select id="jf-emp">' + staff.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name || 'Ohne Namen') + '</option>'; }).join('') + '</select>' +
-      '<label class="f" for="jf-price">Preis in Euro (nur für dich sichtbar)</label><input type="number" id="jf-price" inputmode="decimal" min="0" step="0.01" placeholder="z. B. 180">' +
+      '<label class="f" for="jf-rep">Wiederholung</label><select id="jf-rep"><option value="0">Einmalig</option><option value="1">Jede Woche</option><option value="2">Alle 2 Wochen</option></select>' +
+      '<div id="jf-repbox" hidden><label class="f">An diesen Wochentagen</label><div class="wdays">' +
+      names.map(function (n, i) { return '<label class="wd"><input type="checkbox" class="jf-wd" value="' + i + '"' + (i === def ? ' checked' : '') + '><span>' + n + '</span></label>'; }).join('') +
+      '</div><label class="f" for="jf-until">Wiederholen bis</label><input type="date" id="jf-until" value="' + isoDate(addDays(new Date(), 56)) + '">' +
+      '<p class="muted" style="margin:8px 0 0">Die App legt für jeden Termin einen eigenen Einsatz an. Du kannst sie einzeln oder ab einem Tag löschen.</p></div>' +
+      '<label class="f" for="jf-price">Preis in Euro pro Einsatz (nur für dich sichtbar)</label><input type="number" id="jf-price" inputmode="decimal" min="0" step="0.01" placeholder="z. B. 180">' +
       '<label class="f" for="jf-tasks">Checkliste, eine Aufgabe pro Zeile</label><textarea id="jf-tasks" placeholder="Böden wischen&#10;Sanitärräume reinigen"></textarea>' +
       '<label class="f" for="jf-notes">Notiz</label><input type="text" id="jf-notes">' +
       '<button class="btn full" style="margin-top:14px" data-act="savejob">Einsatz speichern</button></div>';
   }
   function saveJob() {
+    if (S.busy) return;
     var site = $('jf-site').value, date = $('jf-date').value, time = $('jf-time').value, emp = $('jf-emp').value;
     var price = $('jf-price').value.trim().replace(',', '.'), notes = $('jf-notes').value.trim();
     var tasks = $('jf-tasks').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+    var rep = +$('jf-rep').value, dates = [date];
     if (!site || !date || !emp) { toast('Bitte Objekt, Datum und Mitarbeiter wählen.', true); return; }
-    api('POST', 'jobs', { site_id: site, job_date: date, start_time: time || null, employee_id: emp, notes: notes || null }).then(function (rows) {
-      var id = rows[0].id, jobs = [];
-      if (price !== '' && !isNaN(parseFloat(price))) jobs.push(api('POST', 'job_prices', { job_id: id, price: parseFloat(price) }));
-      if (tasks.length) jobs.push(api('POST', 'job_tasks', tasks.map(function (t, i) { return { job_id: id, label: t, sort: i }; })));
-      return Promise.all(jobs);
-    }).then(function () { toast('Einsatz gespeichert.'); S.showJobForm = false; loadView(); })
-      .catch(function (e) { toast(e.message, true); });
+    if (rep > 0) {
+      var until = $('jf-until').value;
+      if (!until || until < date) { toast('Bitte ein Enddatum nach dem Startdatum wählen.', true); return; }
+      var sel = Array.prototype.slice.call(document.querySelectorAll('.jf-wd')).filter(function (c) { return c.checked; }).map(function (c) { return +c.value; });
+      if (!sel.length) { toast('Bitte mindestens einen Wochentag wählen.', true); return; }
+      dates = [];
+      var start = new Date(date + 'T12:00:00'), m0 = mondayOf(start).getTime();
+      for (var d = new Date(start.getTime()); isoDate(d) <= until && dates.length < 150; d = addDays(d, 1)) {
+        var wd = (d.getDay() + 6) % 7, wk = Math.round((mondayOf(d).getTime() - m0) / 604800000);
+        if (sel.indexOf(wd) >= 0 && wk % rep === 0) dates.push(isoDate(d));
+      }
+      if (!dates.length) { toast('Im gewählten Zeitraum liegt kein Termin.', true); return; }
+    }
+    S.busy = true;
+    var body = dates.map(function (dt) { return { site_id: site, job_date: dt, start_time: time || null, employee_id: emp, notes: notes || null }; });
+    api('POST', 'jobs', body).then(function (rows) {
+      var byDate = {}; rows.forEach(function (r) { byDate[r.job_date] = r.id; });
+      var more = [];
+      if (price !== '' && !isNaN(parseFloat(price))) {
+        more.push(api('POST', 'job_prices', dates.map(function (dt) { return { job_id: byDate[dt], price: parseFloat(price) }; })));
+      }
+      if (tasks.length) {
+        var list = [];
+        dates.forEach(function (dt) { tasks.forEach(function (tk, i) { list.push({ job_id: byDate[dt], label: tk, sort: i }); }); });
+        more.push(api('POST', 'job_tasks', list));
+      }
+      return Promise.all(more);
+    }).then(function () {
+      S.busy = false;
+      toast(dates.length > 1 ? dates.length + ' Einsätze angelegt.' : 'Einsatz gespeichert.');
+      S.showJobForm = false;
+      if (S.planView === 'woche') S.week = isoDate(mondayOf(new Date(date + 'T12:00:00')));
+      loadView();
+    }).catch(function (e) { S.busy = false; toast(e.message, true); });
   }
 
   /* ---------- Stunden ---------- */
@@ -677,7 +771,18 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       '<button class="btn full" style="margin-top:12px" data-act="addsite">Objekt anlegen</button></div>';
     var sites = S.d.sites || [];
     h += sites.length ? sites.map(function (s) {
-      return '<div class="card"><b>' + esc(s.name) + '</b><div class="muted">' + esc(s.address || '') + '</div>' + (s.notes ? '<p class="muted" style="margin:6px 0 0">' + esc(s.notes) + '</p>' : '') + '</div>';
+      var id = esc(s.id);
+      if (S.editSite === s.id) {
+        return '<div class="card"><label class="f" for="se-name" style="margin-top:0">Name</label><input type="text" id="se-name" value="' + esc(s.name) + '">' +
+          '<label class="f" for="se-addr">Adresse</label><input type="text" id="se-addr" value="' + esc(s.address || '') + '">' +
+          '<label class="f" for="se-notes">Hinweise</label><textarea id="se-notes">' + esc(s.notes || '') + '</textarea>' +
+          '<div class="actions"><button class="btn small" data-act="sitesave" data-id="' + id + '">Speichern</button><button class="btn small ghost" data-act="sitecancel">Abbrechen</button></div></div>';
+      }
+      return '<div class="card"><b>' + esc(s.name) + '</b><div class="muted">' + esc(s.address || '') + '</div>' + (s.notes ? '<p class="muted" style="margin:6px 0 0">' + esc(s.notes) + '</p>' : '') +
+        '<div class="actions"><button class="btn small ghost" data-act="sitedit" data-id="' + id + '">Bearbeiten</button>' +
+        (S.confirmSite === s.id
+          ? '<button class="btn small danger" data-act="sitedel" data-id="' + id + '">Wirklich löschen</button><button class="btn small ghost" data-act="sitedelno">Abbrechen</button>'
+          : '<button class="btn small ghost" data-act="sitedelask" data-id="' + id + '">Löschen</button>') + '</div></div>';
     }).join('') : '<div class="empty">Noch keine Objekte.</div>';
     return h;
   }
@@ -686,6 +791,21 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (!name) { toast('Bitte einen Namen eingeben.', true); return; }
     api('POST', 'sites', { name: name, address: $('ob-addr').value.trim() || null, notes: $('ob-notes').value.trim() || null })
       .then(function () { toast('Objekt angelegt.'); loadView(); }).catch(function (e) { toast(e.message, true); });
+  }
+  function saveSite(id) {
+    var name = $('se-name').value.trim();
+    if (!name) { toast('Bitte einen Namen eingeben.', true); return; }
+    api('PATCH', 'sites?id=eq.' + id, { name: name, address: $('se-addr').value.trim() || null, notes: $('se-notes').value.trim() || null })
+      .then(function () { toast('Objekt gespeichert.'); S.editSite = null; loadView(); }).catch(function (e) { toast(e.message, true); });
+  }
+  function delSite(id) {
+    api('DELETE', 'sites?id=eq.' + id).then(function () { toast('Objekt gelöscht.'); S.confirmSite = null; loadView(); })
+      .catch(function (e) {
+        S.confirmSite = null;
+        if (/foreign key|violates/i.test(e.message)) toast('Für dieses Objekt gibt es noch Einsätze. Lösche zuerst die Einsätze unter Plan.', true);
+        else toast(e.message, true);
+        rerender();
+      });
   }
   function loadTeam() { return api('GET', 'profiles?select=*&order=name.asc').then(function (r) { S.d.staff = r; }); }
   function viewTeam() {
@@ -714,6 +834,25 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (a === 'askdel') { S.confirmDel = id; rerender(); return; }
     if (a === 'canceldel') { S.confirmDel = null; rerender(); return; }
     if (a === 'deljob') { api('DELETE', 'jobs?id=eq.' + id).then(function () { toast('Einsatz gelöscht.'); S.confirmDel = null; loadView(); }).catch(function (e) { toast(e.message, true); }); return; }
+    if (a === 'week') {
+      var dd = +b.getAttribute('data-d');
+      S.week = dd === 0 ? isoDate(mondayOf(new Date())) : isoDate(addDays(new Date(S.week + 'T12:00:00'), 7 * dd));
+      loadView(); return;
+    }
+    if (a === 'planview') { S.planView = b.getAttribute('data-v'); S.showJobForm = false; S.confirmDel = null; loadView(); return; }
+    if (a === 'delfrom') {
+      var jb = findJob(id); if (!jb) return;
+      var q = 'jobs?site_id=eq.' + jb.site_id + '&employee_id=' + (jb.employee_id ? 'eq.' + jb.employee_id : 'is.null') +
+        '&job_date=gte.' + jb.job_date + '&start_time=' + (jb.start_time ? 'eq.' + jb.start_time : 'is.null');
+      api('DELETE', q).then(function () { toast('Einsätze gelöscht.'); S.confirmDel = null; loadView(); }).catch(function (e) { toast(e.message, true); });
+      return;
+    }
+    if (a === 'sitedit') { S.editSite = id; S.confirmSite = null; rerender(); return; }
+    if (a === 'sitecancel') { S.editSite = null; rerender(); return; }
+    if (a === 'sitesave') { saveSite(id); return; }
+    if (a === 'sitedelask') { S.confirmSite = id; rerender(); return; }
+    if (a === 'sitedelno') { S.confirmSite = null; rerender(); return; }
+    if (a === 'sitedel') { delSite(id); return; }
     if (a === 'stampin') { stampIn(); return; }
     if (a === 'stampout') { stampOut(); return; }
     if (a === 'month') { S.month = shiftMonth(S.month, +b.getAttribute('data-d')); loadView(); return; }
@@ -737,6 +876,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   });
   document.addEventListener('change', function (ev) {
     var t = ev.target;
+    if (t.id === 'jf-rep') { var bx = $('jf-repbox'); if (bx) bx.hidden = t.value === '0'; return; }
     if (t.getAttribute && t.getAttribute('data-task')) {
       var id = t.getAttribute('data-task'), val = t.checked;
       api('PATCH', 'job_tasks?id=eq.' + id, { done: val }).catch(function (e) { t.checked = !val; toast(e.message, true); });
