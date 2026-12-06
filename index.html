@@ -947,7 +947,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   function newQuote() {
     return { id: null, number: nextQuoteNo(), customer_no: '', customer_name: '', customer_address: '', quote_date: isoDate(new Date()),
       valid_until: isoDate(addDays(new Date(), 14)), intro: '', vat_rate: 19,
-      terms: 'Wir freuen uns über Ihren Auftrag.\nDie Zahlung erfolgt ohne Abzug innerhalb von 14 Tagen nach Rechnungsstellung.',
+      terms: 'Wir freuen uns über Ihre Anfrage und würden uns freuen, Sie bald als Kunden begrüßen zu dürfen.\nBei Fragen stehen wir Ihnen jederzeit gerne zur Verfügung.',
       items: [{ title: 'Dienstleistung', desc: '', qty: 1, unit: 'Pauschale', price: '' }] };
   }
   function readQ() {
