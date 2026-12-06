@@ -846,7 +846,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   }
   function loadAngebote() { return api('GET', 'quotes?select=*&order=number.desc').then(function (r) { S.d.quotes = r; }); }
   function nextQuoteNo() {
-    var y = new Date().getFullYear(), max = 0;
+    var y = new Date().getFullYear(), max = 6;
     (S.d.quotes || []).forEach(function (q) {
       var m = /^A-(\d{4})-(\d+)$/.exec(q.number || '');
       if (m && +m[1] === y && +m[2] > max) max = +m[2];
@@ -861,7 +861,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   }
   function readQ() {
     var q = S.q; if (!q || !$('q-name')) return;
-    q.number = $('q-no').value.trim(); q.customer_no = $('q-cust').value.trim();
     q.customer_name = $('q-name').value.trim(); q.customer_address = $('q-addr').value;
     q.quote_date = $('q-date').value; q.valid_until = $('q-valid').value;
     q.intro = $('q-intro').value; q.terms = $('q-terms').value; q.vat_rate = $('q-vat').value;
@@ -889,8 +888,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     var q = S.q, tt = calcQ(q);
     var h = '<div class="row" style="margin-top:22px;align-items:center"><h3 style="font-size:1.15rem">' + (q.id ? 'Angebot bearbeiten' : 'Neues Angebot') + '</h3><button class="btn small ghost" data-act="qcancel">Abbrechen</button></div>';
     h += '<div class="card" style="margin-top:10px">' +
-      '<div class="grid2"><div><label class="f" for="q-no" style="margin-top:0">Angebots-Nr.</label><input type="text" id="q-no" value="' + esc(q.number) + '"></div>' +
-      '<div><label class="f" for="q-cust" style="margin-top:0">Kundennummer</label><input type="text" id="q-cust" value="' + esc(q.customer_no) + '"></div></div>' +
+      '<div class="muted">Angebots-Nr.: <b>' + (q.id ? esc(q.number) : 'wird beim Speichern automatisch vergeben') + '</b></div>' +
       '<label class="f" for="q-name">Kunde (Name oder Firma)</label><input type="text" id="q-name" placeholder="z. B. Fam. Hoberg" value="' + esc(q.customer_name) + '">' +
       '<label class="f" for="q-addr">Adresse (Straße, PLZ Ort)</label><textarea id="q-addr" rows="3">' + esc(q.customer_address) + '</textarea>' +
       '<div class="grid2"><div><label class="f" for="q-date">Angebotsdatum</label><input type="date" id="q-date" value="' + esc(q.quote_date) + '"></div>' +
@@ -917,7 +915,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   function saveQuote() {
     if (S.busy) return;
     readQ(); var q = S.q;
-    if (!q.number || !q.customer_name) { toast('Bitte Angebots-Nr. und Kunden eintragen.', true); return; }
+    if (!q.customer_name) { toast('Bitte den Kunden eintragen.', true); return; }
     var items = [];
     for (var i = 0; i < q.items.length; i++) {
       var it = q.items[i];
@@ -926,21 +924,27 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       items.push({ title: it.title, desc: it.desc, qty: parseFloat(it.qty), unit: it.unit, price: parseFloat(it.price) });
     }
     if (!items.length) { toast('Bitte mindestens eine Position eintragen.', true); return; }
-    var body = { number: q.number, customer_no: q.customer_no || null, customer_name: q.customer_name, customer_address: q.customer_address || null,
+    var body = { customer_name: q.customer_name, customer_address: q.customer_address || null,
       quote_date: q.quote_date, valid_until: q.valid_until || null, intro: q.intro || null, items: items,
       vat_rate: parseFloat(String(q.vat_rate).replace(',', '.')) || 0, terms: q.terms || null };
     S.busy = true;
-    api(q.id ? 'PATCH' : 'POST', q.id ? 'quotes?id=eq.' + q.id : 'quotes', body).then(function () {
+    var go2 = function (tries) {
+      var p = q.id ? Promise.resolve() : loadAngebote();
+      return p.then(function () {
+        if (!q.id) body.number = nextQuoteNo();
+        return api(q.id ? 'PATCH' : 'POST', q.id ? 'quotes?id=eq.' + q.id : 'quotes', body);
+      }).catch(function (e) {
+        if (!q.id && tries < 3 && /duplicate|unique/i.test(e.message)) return go2(tries + 1);
+        throw e;
+      });
+    };
+    go2(0).then(function () {
       S.busy = false; S.q = null; toast('Angebot gespeichert.'); loadView();
-    }).catch(function (e) {
-      S.busy = false;
-      toast(/duplicate|unique/i.test(e.message) ? 'Diese Angebots-Nr. gibt es schon.' : e.message, true);
-    });
+    }).catch(function (e) { S.busy = false; toast(e.message, true); });
   }
   function docHtml(q) {
     var tt = calcQ(q), lines = String(q.customer_address || '').split('\n').filter(Boolean);
     var meta = ['Angebots-Nr.: ' + esc(q.number)];
-    if (q.customer_no) meta.push('Kundennummer: ' + esc(q.customer_no));
     meta.push('Angebotsdatum: ' + esc(deDate(q.quote_date)));
     if (q.valid_until) meta.push('Gültig bis: ' + esc(deDate(q.valid_until)));
     var rows = (q.items || []).map(function (it, i) {
