@@ -89,6 +89,20 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .login img{width:100%;max-width:300px;display:block;margin:0 auto 18px}
 .err-text{color:var(--bad);font-size:.88rem;margin-top:10px;min-height:1.2em}
 [hidden]{display:none!important}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}
+.cal .h{font-size:.72rem;font-weight:700;color:var(--muted);text-align:center;padding:4px 0}
+.cal button{position:relative;border:1px solid var(--line);background:#fff;border-radius:10px;padding:9px 0 14px;font:inherit;font-weight:600;color:var(--ink);cursor:pointer;min-height:44px}
+.cal button.out{opacity:.35}
+.cal button.sel{background:var(--blue);color:#fff;border-color:var(--blue)}
+.cal button.tod{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+.cal i{position:absolute;left:50%;bottom:5px;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:var(--green)}
+.cal button.sel i{background:#fff}
+.todo{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+.todo:first-child{border-top:0}
+.todo input{margin-top:3px}
+.todo.done span.t{text-decoration:line-through;color:var(--muted)}
+.late{color:var(--bad);font-weight:700}
+.star{color:var(--warn);font-weight:800}
 #docview{position:fixed;inset:0;z-index:100;background:#7b8794;overflow:auto;-webkit-overflow-scrolling:touch}
 #docbar{position:sticky;top:0;z-index:2;display:flex;gap:8px;justify-content:space-between;align-items:center;padding:10px 12px;background:#0A2240}
 #docbar .btn{margin:0}
@@ -281,11 +295,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   }
 
   /* ---------- Zustand ---------- */
-  var S = { profile: null, tab: 'heute', sub: null, d: {}, showJobForm: false, confirmDel: null, editEntry: null, month: monthKey(new Date()), busy: false, week: isoDate(mondayOf(new Date())), planView: 'woche', editSite: null, confirmSite: null, confirmLeave: null, q: null, confirmQ: null, insp: null, confirmI: null, confirmP: null, quoteNotes: null };
+  var S = { profile: null, tab: 'heute', sub: null, d: {}, showJobForm: false, confirmDel: null, editEntry: null, month: monthKey(new Date()), busy: false, week: isoDate(mondayOf(new Date())), planView: 'woche', editSite: null, confirmSite: null, confirmLeave: null, q: null, confirmQ: null, insp: null, confirmI: null, confirmP: null, quoteNotes: null, calMonth: monthKey(new Date()), calDay: isoDate(new Date()), kv: 'kal', evForm: null, todoForm: false, showDone: false, confirmEv: null };
   function isChef() { return !!S.profile && S.profile.role === 'chef'; }
   function tabsFor() {
     return isChef()
-      ? [['heute', 'Heute'], ['plan', 'Plan'], ['stunden', 'Stunden'], ['urlaub', 'Urlaub'], ['mehr', 'Mehr']]
+      ? [['heute', 'Heute'], ['plan', 'Plan'], ['kalender', 'Kalender'], ['urlaub', 'Urlaub'], ['mehr', 'Mehr']]
       : [['heute', 'Heute'], ['woche', 'Woche'], ['stunden', 'Stunden'], ['urlaub', 'Urlaub'], ['fotos', 'Fotos']];
   }
 
@@ -350,7 +364,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   }
   function drawNav() {
     $('nav').innerHTML = tabsFor().map(function (t) {
-      return '<button data-act="tab" data-tab="' + t[0] + '"' + (S.tab === t[0] ? ' aria-current="page"' : '') + '>' + t[1] + '</button>';
+      return '<button data-act="tab" data-tab="' + t[0] + '"' + ((S.tab === t[0] || (t[0] === 'mehr' && isChef() && S.tab === 'stunden')) ? ' aria-current="page"' : '') + '>' + t[1] + '</button>';
     }).join('');
   }
   function tick() {
@@ -400,7 +414,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
   /* ---------- Navigation ---------- */
   function go(tab, sub) {
-    S.tab = tab; S.sub = sub || null; S.showJobForm = false; S.confirmDel = null; S.editEntry = null; S.editSite = null; S.confirmSite = null; S.confirmLeave = null; S.q = null; S.confirmQ = null; S.insp = null; S.confirmI = null; S.confirmP = null; S.quoteNotes = null;
+    S.tab = tab; S.sub = sub || null; S.showJobForm = false; S.confirmDel = null; S.editEntry = null; S.editSite = null; S.confirmSite = null; S.confirmLeave = null; S.q = null; S.confirmQ = null; S.insp = null; S.confirmI = null; S.confirmP = null; S.quoteNotes = null; S.evForm = null; S.todoForm = false; S.confirmEv = null;
     drawNav(); loadView();
   }
   function loadView() {
@@ -410,6 +424,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (tab === 'heute') job = loadHeute();
     else if (tab === 'plan') job = loadPlan();
     else if (tab === 'woche') job = loadWoche();
+    else if (tab === 'kalender') job = S.kv === 'aufg' ? loadTodos() : loadKalender();
     else if (tab === 'stunden') job = isChef() ? loadStundenChef() : loadStundenStaff();
     else if (tab === 'urlaub') job = loadUrlaub();
     else if (tab === 'fotos' || (tab === 'mehr' && sub === 'fotos')) job = loadFotos();
@@ -432,6 +447,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (t === 'heute') return viewHeute();
     if (t === 'plan') return viewPlan();
     if (t === 'woche') return viewWoche();
+    if (t === 'kalender') return viewKalender();
     if (t === 'stunden') return isChef() ? viewStundenChef() : viewStundenStaff();
     if (t === 'urlaub') return viewUrlaub();
     if (t === 'fotos') return viewFotos();
@@ -442,6 +458,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       if (S.sub === 'angebote') return backBtn() + viewAngebote();
       if (S.sub === 'besichtigungen') return backBtn() + viewBesichtigungen();
       return '<h2>Mehr</h2>' +
+        '<button class="tile" data-act="tab" data-tab="stunden"><b>Stunden</b><span class="muted">Stundenzettel deiner Mitarbeiter</span></button>' +
         '<button class="tile" data-act="sub" data-sub="angebote"><b>Angebote</b><span class="muted">Angebote schreiben und als PDF sichern</span></button>' +
         '<button class="tile" data-act="sub" data-sub="besichtigungen"><b>Besichtigungen</b><span class="muted">Fotos und Notizen beim Kunden festhalten</span></button>' +
         '<button class="tile" data-act="sub" data-sub="fotos"><b>Fotos</b><span class="muted">Bilder deiner Mitarbeiter ansehen</span></button>' +
@@ -466,8 +483,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     var sel = jobSel();
     var p1 = api('GET', 'jobs?select=' + sel + '&job_date=gte.' + today + '&job_date=lte.' + end + '&order=job_date.asc,start_time.asc');
     var p2 = isChef() ? api('GET', 'time_entries?select=started_at,profiles(name),sites(name)&ended_at=is.null') : Promise.resolve([]);
-    return Promise.all([p1, p2]).then(function (r) {
-      S.d.jobs = r[0].map(sortTasks); S.d.running_all = r[1]; S.d.today = today;
+    var p3 = isChef() ? api('GET', 'todos?select=*&done=eq.false&due_date=lte.' + today + '&order=due_date.asc') : Promise.resolve([]);
+    var p4 = isChef() ? api('GET', 'events?select=*&event_date=eq.' + today + '&order=start_time.asc') : Promise.resolve([]);
+    return Promise.all([p1, p2, p3, p4]).then(function (r) {
+      S.d.jobs = r[0].map(sortTasks); S.d.running_all = r[1]; S.d.today = today; S.d.todayTodos = r[2]; S.d.todayEvents = r[3];
     });
   }
   function jobCard(j, withTasks) {
@@ -497,7 +516,15 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     var today = S.d.today, jobs = S.d.jobs || [];
     var now = jobs.filter(function (j) { return j.job_date === today; });
     var later = jobs.filter(function (j) { return j.job_date > today; });
-    var h = '<h2>Einsätze heute</h2>';
+    var h = '';
+    if (isChef() && ((S.d.todayEvents || []).length || (S.d.todayTodos || []).length)) {
+      h += '<h2>Deine Termine und Aufgaben</h2><div class="card">' +
+        (S.d.todayEvents || []).map(function (e) { return '<div class="todo"><span class="when" style="min-width:48px">' + esc((e.start_time || '').slice(0, 5)) + '</span><span><b>' + esc(e.title) + '</b>' + (e.place ? '<div class="muted">' + esc(e.place) + '</div>' : '') + '</span></div>'; }).join('') +
+        (S.d.todayTodos || []).map(function (x) {
+          return '<label class="todo"><input type="checkbox" data-todo="' + esc(x.id) + '"><span class="t"><b>' + (x.important ? '<span class="star">! </span>' : '') + esc(x.title) + '</b>' + (x.due_date < today ? '<div class="late">überfällig seit ' + esc(shortDate(x.due_date)) + '</div>' : '') + '</span></label>';
+        }).join('') + '</div>';
+    }
+    h += '<h2>Einsätze heute</h2>';
     h += now.length ? now.map(function (j) { return jobCard(j, true); }).join('') : '<div class="empty">Heute stehen keine Einsätze an.</div>';
     if (isChef()) {
       var run = S.d.running_all || [];
@@ -828,6 +855,110 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
   /* ---------- Objekte und Team (Chef) ---------- */
 
+
+
+  /* ---------- Kalender und Aufgaben ---------- */
+  function monthRange(key) {
+    var p = key.split('-'), first = new Date(+p[0], +p[1] - 1, 1), last = new Date(+p[0], +p[1], 0);
+    return { first: first, last: last, a: isoDate(first), b: isoDate(last) };
+  }
+  function loadKalender() {
+    var r = monthRange(S.calMonth);
+    return Promise.all([
+      api('GET', 'events?select=*&event_date=gte.' + r.a + '&event_date=lte.' + r.b + '&order=start_time.asc'),
+      api('GET', 'jobs?select=id,job_date,start_time,sites(name),profiles(name)&job_date=gte.' + r.a + '&job_date=lte.' + r.b + '&order=start_time.asc'),
+      api('GET', 'leave_requests?select=from_date,to_date,profiles(name)&status=eq.genehmigt&from_date=lte.' + r.b + '&to_date=gte.' + r.a)
+    ]).then(function (x) { S.d.cevents = x[0]; S.d.cjobs = x[1]; S.d.cleave = x[2]; });
+  }
+  function loadTodos() {
+    return Promise.all([
+      api('GET', 'todos?select=*&done=eq.false&order=due_date.asc.nullslast,created_at.asc'),
+      api('GET', 'todos?select=*&done=eq.true&order=done_at.desc&limit=20')
+    ]).then(function (x) { S.d.todos = x[0]; S.d.todosDone = x[1]; });
+  }
+  function kvTabs() {
+    return '<div class="actions" style="margin-top:14px"><button class="btn small' + (S.kv === 'kal' ? '' : ' ghost') + '" data-act="kv" data-v="kal">Kalender</button>' +
+      '<button class="btn small' + (S.kv === 'aufg' ? '' : ' ghost') + '" data-act="kv" data-v="aufg">Aufgaben</button></div>';
+  }
+  function viewKalender() { return kvTabs() + (S.kv === 'aufg' ? viewAufgaben() : viewKal()); }
+  function viewKal() {
+    var r = monthRange(S.calMonth), today = isoDate(new Date()), marks = {};
+    (S.d.cevents || []).forEach(function (e) { marks[e.event_date] = 1; });
+    (S.d.cjobs || []).forEach(function (j) { marks[j.job_date] = 1; });
+    var lv = S.d.cleave || [];
+    var h = '<div class="row" style="align-items:center;margin-top:8px"><button class="btn small ghost" data-act="cm" data-d="-1" aria-label="Monat zurück">‹</button><b>' + esc(monthLabel(S.calMonth)) + '</b><button class="btn small ghost" data-act="cm" data-d="1" aria-label="Monat vor">›</button></div>';
+    h += '<div class="cal">' + ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(function (n) { return '<div class="h">' + n + '</div>'; }).join('');
+    var start = mondayOf(r.first);
+    for (var i = 0; i < 42; i++) {
+      var d = addDays(start, i), ds = isoDate(d);
+      if (i >= 35 && d.getMonth() !== r.first.getMonth()) break;
+      var hasLv = lv.some(function (x) { return x.from_date <= ds && x.to_date >= ds; });
+      h += '<button data-act="cday" data-day="' + ds + '" class="' + (d.getMonth() !== r.first.getMonth() ? 'out ' : '') + (ds === S.calDay ? 'sel ' : '') + (ds === today ? 'tod' : '') + '">' + d.getDate() + (marks[ds] || hasLv ? '<i></i>' : '') + '</button>';
+    }
+    h += '</div>';
+    var day = S.calDay;
+    h += '<div class="row" style="align-items:center;margin-top:18px"><h3 style="font-size:1.05rem">' + esc(dayLabel(day)) + '</h3><button class="btn small" data-act="evnew">Neuer Termin</button></div>';
+    if (S.evForm) h += evForm();
+    var ev = (S.d.cevents || []).filter(function (e) { return e.event_date === day; });
+    var jb = (S.d.cjobs || []).filter(function (j) { return j.job_date === day; });
+    var lvd = lv.filter(function (x) { return x.from_date <= day && x.to_date >= day; });
+    if (!ev.length && !jb.length && !lvd.length && !S.evForm) h += '<div class="empty" style="margin-top:10px">Nichts eingetragen.</div>';
+    h += ev.map(function (e) {
+      var id = esc(e.id);
+      return '<div class="card" style="margin-top:10px"><span class="when">' + esc((e.start_time || '').slice(0, 5)) + (e.end_time ? ' – ' + esc(e.end_time.slice(0, 5)) : '') + (e.start_time ? ' Uhr' : 'Ganztägig') + '</span><div><b>' + esc(e.title) + '</b></div>' +
+        (e.place ? '<div class="muted">' + esc(e.place) + '</div>' : '') + (e.notes ? '<p class="muted" style="margin:6px 0 0;white-space:pre-line">' + esc(e.notes) + '</p>' : '') +
+        '<div class="actions"><button class="btn small ghost" data-act="evedit" data-id="' + id + '">Bearbeiten</button>' +
+        (S.confirmEv === e.id ? '<button class="btn small danger" data-act="evdel" data-id="' + id + '">Wirklich löschen</button><button class="btn small ghost" data-act="evdelno">Abbrechen</button>' : '<button class="btn small ghost" data-act="evdelask" data-id="' + id + '">Löschen</button>') + '</div></div>';
+    }).join('');
+    h += jb.map(function (j) {
+      return '<div class="card" style="margin-top:10px;border-left:4px solid var(--blue)"><span class="when">' + esc((j.start_time || '').slice(0, 5)) + (j.start_time ? ' Uhr' : '') + '</span> <span class="muted">Einsatz</span><div><b>' + esc(j.sites ? j.sites.name : 'Objekt') + '</b></div><div class="muted">' + esc(j.profiles ? j.profiles.name : '') + '</div></div>';
+    }).join('');
+    h += lvd.map(function (x) { return '<div class="card" style="margin-top:10px;border-left:4px solid var(--green);padding:10px 14px"><b>' + esc(x.profiles ? x.profiles.name : '') + '</b> <span class="muted">hat Urlaub</span></div>'; }).join('');
+    return h;
+  }
+  function evForm() {
+    var e = S.evForm;
+    return '<div class="card" style="margin-top:10px"><label class="f" for="ev-title" style="margin-top:0">Titel</label><input type="text" id="ev-title" value="' + esc(e.title) + '" placeholder="z. B. Besichtigung Fam. Hoberg">' +
+      '<label class="f" for="ev-date">Datum</label><input type="date" id="ev-date" value="' + esc(e.event_date) + '">' +
+      '<div class="grid2"><div><label class="f" for="ev-from">Von</label><input type="time" id="ev-from" value="' + esc((e.start_time || '').slice(0, 5)) + '"></div><div><label class="f" for="ev-to">Bis</label><input type="time" id="ev-to" value="' + esc((e.end_time || '').slice(0, 5)) + '"></div></div>' +
+      '<label class="f" for="ev-place">Ort</label><input type="text" id="ev-place" value="' + esc(e.place || '') + '">' +
+      '<label class="f" for="ev-notes">Notiz</label><textarea id="ev-notes" rows="3">' + esc(e.notes || '') + '</textarea>' +
+      '<div class="actions"><button class="btn small" data-act="evsave">Speichern</button><button class="btn small ghost" data-act="evcancel">Abbrechen</button></div></div>';
+  }
+  function saveEvent() {
+    var e = S.evForm, title = $('ev-title').value.trim(), date = $('ev-date').value, from = $('ev-from').value, to = $('ev-to').value;
+    if (!title || !date) { toast('Bitte Titel und Datum eintragen.', true); return; }
+    if (from && to && to < from) { toast('Das Ende liegt vor dem Beginn.', true); return; }
+    var body = { title: title, event_date: date, start_time: from || null, end_time: to || null, place: $('ev-place').value.trim() || null, notes: $('ev-notes').value.trim() || null };
+    api(e.id ? 'PATCH' : 'POST', e.id ? 'events?id=eq.' + e.id : 'events', body).then(function () {
+      toast('Termin gespeichert.'); S.evForm = null; S.calDay = date; S.calMonth = date.slice(0, 7); loadView();
+    }).catch(function (er) { toast(er.message, true); });
+  }
+  function viewAufgaben() {
+    var today = isoDate(new Date());
+    var h = '<div class="row" style="align-items:center;margin-top:8px"><h3 style="font-size:1.05rem">Aufgaben</h3><button class="btn small" data-act="todonew">Neue Aufgabe</button></div>';
+    if (S.todoForm) {
+      h += '<div class="card" style="margin-top:10px"><label class="f" for="td-title" style="margin-top:0">Aufgabe</label><input type="text" id="td-title" placeholder="z. B. Angebot Hoberg nachfassen">' +
+        '<label class="f" for="td-due">Fällig am (optional)</label><input type="date" id="td-due">' +
+        '<label class="chk" style="margin-top:10px;border-top:0"><input type="checkbox" id="td-imp"><span>Wichtig</span></label>' +
+        '<div class="actions"><button class="btn small" data-act="todosave">Speichern</button><button class="btn small ghost" data-act="todocancel">Abbrechen</button></div></div>';
+    }
+    var open = S.d.todos || [];
+    h += open.length ? '<div class="card" style="margin-top:10px">' + open.map(function (x) { return todoRow(x, today); }).join('') + '</div>' : '<div class="empty" style="margin-top:10px">Keine offenen Aufgaben.</div>';
+    var done = S.d.todosDone || [];
+    if (done.length) {
+      h += '<div class="actions"><button class="btn small ghost" data-act="showdone">' + (S.showDone ? 'Erledigte ausblenden' : 'Erledigte anzeigen (' + done.length + ')') + '</button></div>';
+      if (S.showDone) h += '<div class="card">' + done.map(function (x) { return todoRow(x, today); }).join('') + '</div>';
+    }
+    return h;
+  }
+  function todoRow(x, today) {
+    var late = !x.done && x.due_date && x.due_date < today;
+    return '<div class="todo' + (x.done ? ' done' : '') + '"><input type="checkbox" data-todo="' + esc(x.id) + '"' + (x.done ? ' checked' : '') + ' aria-label="Erledigt">' +
+      '<span class="t" style="flex:1"><b>' + (x.important ? '<span class="star">! </span>' : '') + '<span class="t">' + esc(x.title) + '</span></b>' +
+      (x.due_date ? '<div class="' + (late ? 'late' : 'muted') + '">' + (late ? 'überfällig · ' : 'fällig ') + esc(shortDate(x.due_date)) + '</div>' : '') + '</span>' +
+      '<button class="btn small ghost" data-act="tododel" data-id="' + esc(x.id) + '" aria-label="Aufgabe löschen">✕</button></div>';
+  }
 
   /* ---------- Besichtigungen ---------- */
   function loadBesichtigungen() {
@@ -1163,6 +1294,25 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (a === 'editentry') { S.editEntry = id; rerender(); return; }
     if (a === 'canceledit') { S.editEntry = null; rerender(); return; }
     if (a === 'saveentry') { saveEntry(id); return; }
+    if (a === 'kv') { S.kv = b.getAttribute('data-v'); S.evForm = null; S.todoForm = false; loadView(); return; }
+    if (a === 'cm') { var pm = S.calMonth.split('-'); var nd = new Date(+pm[0], +pm[1] - 1 + (+b.getAttribute('data-d')), 1); S.calMonth = monthKey(nd); S.calDay = isoDate(nd); S.evForm = null; loadView(); return; }
+    if (a === 'cday') { S.calDay = b.getAttribute('data-day'); S.evForm = null; S.confirmEv = null; var ms = S.calDay.slice(0, 7); if (ms !== S.calMonth) { S.calMonth = ms; loadView(); } else rerender(); return; }
+    if (a === 'evnew') { S.evForm = { id: null, title: '', event_date: S.calDay, start_time: '', end_time: '', place: '', notes: '' }; rerender(); return; }
+    if (a === 'evcancel') { S.evForm = null; rerender(); return; }
+    if (a === 'evedit') { var ee = (S.d.cevents || []).filter(function (x) { return x.id === id; })[0]; if (ee) { S.evForm = JSON.parse(JSON.stringify(ee)); rerender(); } return; }
+    if (a === 'evsave') { saveEvent(); return; }
+    if (a === 'evdelask') { S.confirmEv = id; rerender(); return; }
+    if (a === 'evdelno') { S.confirmEv = null; rerender(); return; }
+    if (a === 'evdel') { api('DELETE', 'events?id=eq.' + id).then(function () { S.confirmEv = null; toast('Termin gelöscht.'); loadView(); }).catch(function (e) { toast(e.message, true); }); return; }
+    if (a === 'todonew') { S.todoForm = true; rerender(); return; }
+    if (a === 'todocancel') { S.todoForm = false; rerender(); return; }
+    if (a === 'todosave') {
+      var tt = $('td-title').value.trim(); if (!tt) { toast('Bitte eine Aufgabe eintragen.', true); return; }
+      api('POST', 'todos', { title: tt, due_date: $('td-due').value || null, important: $('td-imp').checked }).then(function () { S.todoForm = false; toast('Aufgabe gespeichert.'); loadView(); }).catch(function (e) { toast(e.message, true); });
+      return;
+    }
+    if (a === 'tododel') { api('DELETE', 'todos?id=eq.' + id).then(function () { loadView(); }).catch(function (e) { toast(e.message, true); }); return; }
+    if (a === 'showdone') { S.showDone = !S.showDone; rerender(); return; }
     if (a === 'inew') { S.insp = { id: null, customer_name: '', customer_address: '', visit_date: isoDate(new Date()), notes: '' }; rerender(); return; }
     if (a === 'iback') { S.insp = null; S.confirmI = null; S.confirmP = null; loadView(); return; }
     if (a === 'iopen') { var ii = (S.d.insps || []).filter(function (x) { return x.id === id; })[0]; if (ii) { S.insp = JSON.parse(JSON.stringify(ii)); loadView(); } return; }
@@ -1230,6 +1380,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (t.getAttribute && t.getAttribute('data-task')) {
       var id = t.getAttribute('data-task'), val = t.checked;
       api('PATCH', 'job_tasks?id=eq.' + id, { done: val }).catch(function (e) { t.checked = !val; toast(e.message, true); });
+      return;
+    }
+    if (t.getAttribute && t.getAttribute('data-todo')) {
+      var tid = t.getAttribute('data-todo'), dn = t.checked;
+      api('PATCH', 'todos?id=eq.' + tid, { done: dn, done_at: dn ? new Date().toISOString() : null }).then(function () { loadView(); }).catch(function (e) { t.checked = !dn; toast(e.message, true); });
       return;
     }
     if (t.id === 'ph-file') { uploadFiles(t.files); t.value = ''; return; }
