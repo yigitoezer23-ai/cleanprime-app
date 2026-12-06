@@ -483,10 +483,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     var sel = jobSel();
     var p1 = api('GET', 'jobs?select=' + sel + '&job_date=gte.' + today + '&job_date=lte.' + end + '&order=job_date.asc,start_time.asc');
     var p2 = isChef() ? api('GET', 'time_entries?select=started_at,profiles(name),sites(name)&ended_at=is.null') : Promise.resolve([]);
-    var p3 = isChef() ? api('GET', 'todos?select=*&done=eq.false&due_date=lte.' + today + '&order=due_date.asc') : Promise.resolve([]);
-    var p4 = isChef() ? api('GET', 'events?select=*&event_date=eq.' + today + '&order=start_time.asc') : Promise.resolve([]);
+    var p3 = isChef() ? api('GET', 'todos?select=*&done=eq.false&due_date=lte.' + end + '&order=due_date.asc') : Promise.resolve([]);
+    var p4 = isChef() ? api('GET', 'events?select=*&event_date=gte.' + today + '&event_date=lte.' + end + '&order=event_date.asc,start_time.asc') : Promise.resolve([]);
     return Promise.all([p1, p2, p3, p4]).then(function (r) {
-      S.d.jobs = r[0].map(sortTasks); S.d.running_all = r[1]; S.d.today = today; S.d.todayTodos = r[2]; S.d.todayEvents = r[3];
+      S.d.jobs = r[0].map(sortTasks); S.d.running_all = r[1]; S.d.today = today; S.d.todayTodos = r[2].filter(function (x) { return x.due_date <= today; }); S.d.laterTodos = r[2].filter(function (x) { return x.due_date > today; });
+      S.d.todayEvents = r[3].filter(function (e) { return e.event_date === today; }); S.d.laterEvents = r[3].filter(function (e) { return e.event_date > today; });
     });
   }
   function jobCard(j, withTasks) {
@@ -534,12 +535,22 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       }).join('') + '</div>' : '<div class="empty">Niemand ist eingestempelt.</div>';
     }
     h += '<h2>Die nächsten 7 Tage</h2>';
-    h += later.length ? later.map(function (j) {
+    var items = later.map(function (j) {
       var s = j.sites || {}, price = priceOf(j);
-      return '<div class="card"><div class="row"><div><div class="label">' + esc(dayLabel(j.job_date)) + '</div><b>' + esc((j.start_time || '').slice(0, 5)) + ' · ' + esc(s.name || '') + '</b>' +
+      return { d: j.job_date, t: (j.start_time || '99').slice(0, 5), html: '<div class="card"><div class="row"><div><div class="label">' + esc(dayLabel(j.job_date)) + '</div><b>' + esc((j.start_time || '').slice(0, 5)) + ' · ' + esc(s.name || '') + '</b>' +
         '<div class="muted">' + esc(s.address || '') + (isChef() && j.profiles ? ' · ' + esc(j.profiles.name) : '') + '</div></div>' +
-        (isChef() && price != null ? '<div class="price">' + eur(price) + '</div>' : '') + '</div></div>';
-    }).join('') : '<div class="empty">Nichts geplant.</div>';
+        (isChef() && price != null ? '<div class="price">' + eur(price) + '</div>' : '') + '</div></div>' };
+    });
+    if (isChef()) {
+      (S.d.laterEvents || []).forEach(function (e) {
+        items.push({ d: e.event_date, t: (e.start_time || '99').slice(0, 5), html: '<div class="card" style="border-left:4px solid var(--green)"><div class="label">' + esc(dayLabel(e.event_date)) + ' · Termin</div><b>' + esc((e.start_time || '').slice(0, 5)) + (e.start_time ? ' · ' : '') + esc(e.title) + '</b>' + (e.place ? '<div class="muted">' + esc(e.place) + '</div>' : '') + '</div>' });
+      });
+      (S.d.laterTodos || []).forEach(function (x) {
+        items.push({ d: x.due_date, t: '98', html: '<label class="card todo" style="border-top:1px solid var(--line)"><input type="checkbox" data-todo="' + esc(x.id) + '"><span class="t"><div class="label">' + esc(dayLabel(x.due_date)) + ' · Aufgabe</div><b>' + (x.important ? '<span class="star">! </span>' : '') + esc(x.title) + '</b></span></label>' });
+      });
+    }
+    items.sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : a.t < b.t ? -1 : a.t > b.t ? 1 : 0; });
+    h += items.length ? items.map(function (x) { return x.html; }).join('') : '<div class="empty">Nichts geplant.</div>';
     return h;
   }
   /* ---------- Woche und Plan ---------- */
