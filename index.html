@@ -246,7 +246,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   }
 
   /* ---------- Zustand ---------- */
-  var S = { profile: null, tab: 'heute', sub: null, d: {}, showJobForm: false, confirmDel: null, editEntry: null, month: monthKey(new Date()), busy: false, week: isoDate(mondayOf(new Date())), planView: 'woche', editSite: null, confirmSite: null };
+  var S = { profile: null, tab: 'heute', sub: null, d: {}, showJobForm: false, confirmDel: null, editEntry: null, month: monthKey(new Date()), busy: false, week: isoDate(mondayOf(new Date())), planView: 'woche', editSite: null, confirmSite: null, confirmLeave: null };
   function isChef() { return !!S.profile && S.profile.role === 'chef'; }
   function tabsFor() {
     return isChef()
@@ -365,7 +365,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
   /* ---------- Navigation ---------- */
   function go(tab, sub) {
-    S.tab = tab; S.sub = sub || null; S.showJobForm = false; S.confirmDel = null; S.editEntry = null; S.editSite = null; S.confirmSite = null;
+    S.tab = tab; S.sub = sub || null; S.showJobForm = false; S.confirmDel = null; S.editEntry = null; S.editSite = null; S.confirmSite = null; S.confirmLeave = null;
     drawNav(); loadView();
   }
   function loadView() {
@@ -488,7 +488,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   }
   function loadWeekJobs() {
     return api('GET', 'jobs?select=' + jobSel() + '&job_date=gte.' + S.week + '&job_date=lte.' + weekEnd(S.week) + '&order=job_date.asc,start_time.asc')
-      .then(function (r) { S.d.weekjobs = r.map(sortTasks); });
+      .then(function (r) { S.d.weekjobs = r.map(sortTasks); })
+      .then(function () {
+        return api('GET', 'leave_requests?select=from_date,to_date,status,profiles(name)&status=eq.genehmigt&from_date=lte.' + weekEnd(S.week) + '&to_date=gte.' + S.week)
+          .then(function (r) { S.d.weekleave = r; });
+      });
   }
   function loadWoche() { return loadWeekJobs(); }
   function loadPlan() {
@@ -516,6 +520,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       var ds = isoDate(addDays(new Date(a + 'T12:00:00'), i));
       var dj = jobs.filter(function (j) { return j.job_date === ds; });
       h += '<div class="label day' + (ds === today ? ' today' : '') + '">' + (ds === today ? 'Heute · ' : '') + esc(dayLabel(ds)) + '</div>';
+      (S.d.weekleave || []).filter(function (x) { return x.from_date <= ds && x.to_date >= ds; }).forEach(function (x) {
+        h += '<div class="card" style="border-left:4px solid var(--green);padding:10px 14px"><b>' + esc(x.profiles ? x.profiles.name : '') + '</b> <span class="muted">hat Urlaub</span></div>';
+      });
       h += dj.length ? dj.map(function (j) { return jobCard(j, !isChef()); }).join('') : '<div class="muted" style="padding:0 2px 6px">Frei</div>';
     }
     return h;
@@ -684,10 +691,26 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
   /* ---------- Urlaub ---------- */
   function loadUrlaub() {
-    return api('GET', 'leave_requests?select=*,profiles(name)&order=from_date.desc&limit=100').then(function (r) { S.d.leave = r; });
+    var p = [api('GET', 'leave_requests?select=*,profiles(name)&order=from_date.desc&limit=100').then(function (r) { S.d.leave = r; })];
+    if (isChef()) p.push(api('GET', 'profiles?select=id,name,role,active&order=name.asc').then(function (r) { S.d.staff = r; }));
+    return Promise.all(p);
+  }
+  function addLeaveChef() {
+    var emp = $('lc-emp').value, f = $('lc-from').value, to = $('lc-to').value;
+    if (!emp || !f || !to) { toast('Bitte Mitarbeiter und beide Daten wählen.', true); return; }
+    if (to < f) { toast('Das Ende liegt vor dem Beginn.', true); return; }
+    api('POST', 'leave_requests', { employee_id: emp, from_date: f, to_date: to, status: 'genehmigt' })
+      .then(function () { toast('Urlaub eingetragen.'); loadView(); }).catch(function (e) { toast(e.message, true); });
   }
   function viewUrlaub() {
     var h = '<h2>Urlaub</h2>';
+    if (isChef()) {
+      var st = (S.d.staff || []).filter(function (p) { return p.active; });
+      h += '<div class="card"><b>Urlaub eintragen</b><label class="f" for="lc-emp">Mitarbeiter</label><select id="lc-emp">' +
+        st.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name || 'Ohne Namen') + (p.role === 'chef' ? ' (Chef)' : '') + '</option>'; }).join('') + '</select>' +
+        '<div class="grid2"><div><label class="f" for="lc-from">Von</label><input type="date" id="lc-from"></div><div><label class="f" for="lc-to">Bis</label><input type="date" id="lc-to"></div></div>' +
+        '<button class="btn full" style="margin-top:12px" data-act="addleave">Urlaub eintragen</button></div>';
+    }
     if (!isChef()) {
       h += '<div class="card"><div class="grid2"><div><label class="f" for="lv-from" style="margin-top:0">Von</label><input type="date" id="lv-from"></div>' +
         '<div><label class="f" for="lv-to" style="margin-top:0">Bis</label><input type="date" id="lv-to"></div></div>' +
@@ -697,7 +720,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     h += list.length ? list.map(function (x) {
       var cls = x.status === 'genehmigt' ? 'ok' : x.status === 'abgelehnt' ? 'bad' : 'warn';
       return '<div class="card"><div class="row"><div><b>' + esc(x.profiles ? x.profiles.name : '') + '</b><div class="muted">' + shortDate(x.from_date) + ' bis ' + shortDate(x.to_date) + '</div></div><span class="pill ' + cls + '">' + esc(x.status) + '</span></div>' +
-        (isChef() && x.status === 'offen' ? '<div class="actions"><button class="btn small" data-act="leaveok" data-id="' + esc(x.id) + '">Genehmigen</button><button class="btn small ghost" data-act="leaveno" data-id="' + esc(x.id) + '">Ablehnen</button></div>' : '') + '</div>';
+        (isChef() ? '<div class="actions">' + (x.status === 'offen' ? '<button class="btn small" data-act="leaveok" data-id="' + esc(x.id) + '">Genehmigen</button><button class="btn small ghost" data-act="leaveno" data-id="' + esc(x.id) + '">Ablehnen</button>' : '') +
+        (S.confirmLeave === x.id ? '<button class="btn small danger" data-act="leavedel" data-id="' + esc(x.id) + '">Wirklich löschen</button><button class="btn small ghost" data-act="leavedelno">Abbrechen</button>' : '<button class="btn small ghost" data-act="leavedelask" data-id="' + esc(x.id) + '">Löschen</button>') + '</div>' : '') + '</div>';
     }).join('') : '<div class="empty">Noch keine Urlaubseinträge.</div>';
     return h;
   }
@@ -860,6 +884,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (a === 'canceledit') { S.editEntry = null; rerender(); return; }
     if (a === 'saveentry') { saveEntry(id); return; }
     if (a === 'askleave') { askLeave(); return; }
+    if (a === 'addleave') { addLeaveChef(); return; }
+    if (a === 'leavedelask') { S.confirmLeave = id; rerender(); return; }
+    if (a === 'leavedelno') { S.confirmLeave = null; rerender(); return; }
+    if (a === 'leavedel') { api('DELETE', 'leave_requests?id=eq.' + id).then(function () { S.confirmLeave = null; toast('Urlaub gelöscht.'); loadView(); }).catch(function (e) { toast(e.message, true); }); return; }
     if (a === 'leaveok' || a === 'leaveno') {
       api('PATCH', 'leave_requests?id=eq.' + id, { status: a === 'leaveok' ? 'genehmigt' : 'abgelehnt' }).then(function () { loadView(); }).catch(function (e) { toast(e.message, true); }); return;
     }
