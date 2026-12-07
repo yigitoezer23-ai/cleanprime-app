@@ -61,6 +61,7 @@ main{padding-top:4px;padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))
 .chk{display:flex;gap:12px;align-items:center;padding:9px 0;border-top:1px solid var(--line);cursor:pointer}
 .chk input{width:22px;height:22px;accent-color:var(--blue);flex:none}
 .chk input:checked+span{text-decoration:line-through;color:var(--muted)}
+a.btn{display:inline-block;text-decoration:none}
 .btn{font:700 .95rem var(--font);background:var(--blue);color:#fff;border:0;border-radius:12px;padding:12px 16px;cursor:pointer}
 .btn.full{width:100%}
 .btn.ghost{background:var(--tint);color:var(--blue)}
@@ -364,7 +365,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     });
   }
   function logout(msg) {
-    clearSession(); S.profile = null; S.d = {}; S.tab = 'heute'; S.sub = null;
+    clearSession(); S.profile = null; S.d = {}; S.newUser = null; S.tab = 'heute'; S.sub = null;
     renderLogin(msg);
   }
 
@@ -447,7 +448,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
   /* ---------- Navigation ---------- */
   function go(tab, sub) {
-    S.tab = tab; S.sub = sub || null; S.showJobForm = false; S.confirmDel = null; S.editEntry = null; S.editSite = null; S.confirmSite = null; S.confirmLeave = null; S.q = null; S.confirmQ = null; S.insp = null; S.confirmI = null; S.confirmP = null; S.quoteNotes = null; S.evForm = null; S.todoForm = false; S.confirmEv = null; S.matForm = false;
+    S.tab = tab; S.sub = sub || null; S.showJobForm = false; S.confirmDel = null; S.editEntry = null; S.editSite = null; S.confirmSite = null; S.confirmLeave = null; S.q = null; S.confirmQ = null; S.insp = null; S.confirmI = null; S.confirmP = null; S.quoteNotes = null; S.evForm = null; S.todoForm = false; S.confirmEv = null; S.matForm = false; S.nuForm = false; S.newUser = null;
     drawNav(); loadView();
   }
   function loadView() {
@@ -1443,7 +1444,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   function wdOf(ds) { return (new Date(ds + 'T12:00:00').getDay() + 6) % 7; }
   function loadTeam() { return api('GET', 'profiles?select=*&order=name.asc').then(function (r) { S.d.staff = r; }); }
   function viewTeam() {
-    var h = '<h2>Team</h2><p class="muted">Neue Mitarbeiter legst du in Supabase unter Authentication → Users an. Danach erscheinen sie hier und du kannst den Namen ändern.</p>';
+    var h = '<h2>Team</h2>' + newUserCard();
     (S.d.staff || []).forEach(function (p) {
       var me = p.id === S.profile.id;
       h += '<div class="card"><div class="row"><span class="pill">' + (p.role === 'chef' ? 'Chef' : 'Mitarbeiter') + '</span>' + (p.active ? '<span class="pill ok">aktiv</span>' : '<span class="pill bad">gesperrt</span>') + '</div>' +
@@ -1455,6 +1456,59 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
         (me ? '' : '<button class="btn small ' + (p.active ? 'danger' : 'ghost') + '" data-act="toggleactive" data-id="' + esc(p.id) + '" data-on="' + (p.active ? '0' : '1') + '">' + (p.active ? 'Zugang sperren' : 'Zugang freigeben') + '</button>') + '</div></div>';
     });
     return h;
+  }
+
+  /* ---------- Mitarbeiter anlegen ---------- */
+  function genPw() {
+    var a = 'abcdefghkmnpqrstuvwxyz', d = '23456789', out = '';
+    var r = new Uint32Array(8); (window.crypto || window.msCrypto).getRandomValues(r);
+    for (var i = 0; i < 5; i++) out += a[r[i] % a.length];
+    out = out.charAt(0).toUpperCase() + out.slice(1);
+    for (var k = 5; k < 8; k++) out += d[r[k] % d.length];
+    return out + '!';
+  }
+  function newUserText(u) {
+    return 'Hallo ' + u.name + ',\n\nhier ist dein Zugang zur CleanPrime-App:\n' + location.origin + '\n\nE-Mail: ' + u.email + '\nPasswort: ' + u.password +
+      '\n\nTipp: Seite öffnen und über „Teilen → Zum Home-Bildschirm“ als App speichern.';
+  }
+  function newUserCard() {
+    if (S.newUser) {
+      var u = S.newUser;
+      return '<div class="card" style="border-left:4px solid var(--green)"><b>✅ ' + esc(u.name) + ' wurde angelegt</b>' +
+        '<p class="muted" style="margin:8px 0">Schick diese Zugangsdaten an deinen Mitarbeiter. Das Passwort wird nur jetzt angezeigt.</p>' +
+        '<div style="white-space:pre-wrap;background:var(--tint);border-radius:10px;padding:10px 12px;font-size:.92rem">' + esc(newUserText(u)) + '</div>' +
+        '<div class="actions"><a class="btn small" href="https://wa.me/?text=' + encodeURIComponent(newUserText(u)) + '" target="_blank" rel="noopener">Per WhatsApp senden</a>' +
+        '<button class="btn small ghost" data-act="nucopy">Kopieren</button><button class="btn small ghost" data-act="nudone">Fertig</button></div></div>';
+    }
+    if (!S.nuForm) return '<button class="btn full" style="margin:6px 0 14px" data-act="nuform">+ Neuen Mitarbeiter anlegen</button>';
+    return '<div class="card"><b>Neuer Mitarbeiter</b>' +
+      '<label class="f" for="nu-name">Name</label><input type="text" id="nu-name" autocomplete="off" placeholder="z. B. Ayşe Kaya">' +
+      '<label class="f" for="nu-mail">E-Mail-Adresse (zum Einloggen)</label><input type="email" id="nu-mail" autocomplete="off" autocapitalize="off" placeholder="name@beispiel.de">' +
+      '<label class="f" for="nu-pw">Start-Passwort</label><input type="text" id="nu-pw" autocomplete="off" autocapitalize="off" value="' + esc(genPw()) + '">' +
+      '<p class="muted" style="margin:6px 0 0;font-size:.88rem">Ist schon vorgeschlagen, du kannst es aber ändern (mind. 8 Zeichen).</p>' +
+      '<div class="actions"><button class="btn" data-act="nusave">Anlegen</button><button class="btn ghost" data-act="nuform">Abbrechen</button></div></div>';
+  }
+  function createUser() {
+    if (S.busy) return;
+    var name = $('nu-name').value.trim(), email = $('nu-mail').value.trim(), pw = $('nu-pw').value;
+    if (!name) { toast('Bitte einen Namen eingeben.', true); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('Bitte eine gültige E-Mail-Adresse eingeben.', true); return; }
+    if (pw.length < 8) { toast('Das Passwort braucht mindestens 8 Zeichen.', true); return; }
+    S.busy = true;
+    var btn = document.querySelector('[data-act=nusave]'); if (btn) btn.textContent = 'Lege an …';
+    ensureToken().then(function () {
+      return fetch('/api/create-user', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify({ name: name, email: email, password: pw }) });
+    }).then(function (r) {
+      return r.json().catch(function () { return { error: 'Server nicht erreichbar (HTTP ' + r.status + ').' }; }).then(function (j) {
+        if (!r.ok || !j.ok) throw new Error(j.error || ('Fehler HTTP ' + r.status));
+        return j;
+      });
+    }).then(function () {
+      S.busy = false; S.nuForm = false; S.newUser = { name: name, email: email.toLowerCase(), password: pw };
+      toast('Mitarbeiter angelegt.'); loadView();
+    }).catch(function (e) {
+      S.busy = false; if (btn) btn.textContent = 'Anlegen'; toast(e.message, true);
+    });
   }
 
   /* ---------- Klicks und Eingaben ---------- */
@@ -1475,6 +1529,15 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (a === 'tab') { go(b.getAttribute('data-tab')); return; }
     if (a === 'sub') { go('mehr', b.getAttribute('data-sub') || null); return; }
     if (a === 'reload') { loadView(); return; }
+    if (a === 'nuform') { S.nuForm = !S.nuForm; rerender(); return; }
+    if (a === 'nusave') { createUser(); return; }
+    if (a === 'nudone') { S.newUser = null; rerender(); return; }
+    if (a === 'nucopy') {
+      var txt = S.newUser ? newUserText(S.newUser) : '';
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function () { toast('Kopiert.'); }, function () { toast('Kopieren ging nicht – bitte Text markieren.', true); });
+      else toast('Kopieren ging nicht – bitte Text markieren.', true);
+      return;
+    }
     if (a === 'matform') { S.matForm = !S.matForm; rerender(); return; }
     if (a === 'matsave') { matSave(); return; }
     if (a === 'matdone') { matDone(id); return; }
