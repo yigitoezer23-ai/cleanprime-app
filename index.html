@@ -77,6 +77,10 @@ textarea{min-height:84px;resize:vertical}
 .pill{display:inline-block;font-size:.74rem;font-weight:700;padding:2px 10px;border-radius:999px;background:var(--tint);color:var(--blue)}
 .pill.ok{background:var(--ok-bg);color:var(--good)}
 .pill.warn{background:var(--warn-bg);color:var(--warn)}
+.mchips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.mchips label{display:flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--line);border-radius:999px;cursor:pointer;font-size:.92rem}
+.mchips input{width:18px;height:18px;accent-color:var(--blue)}
+.mhint{margin-top:10px;padding:8px 12px;border-radius:10px;background:var(--warn-bg);color:var(--warn);font-size:.92rem}
 .pill.bad{background:var(--bad-bg);color:var(--bad)}
 .empty{border:1.5px dashed var(--line);border-radius:14px;padding:18px;text-align:center;color:var(--muted);margin-bottom:10px}
 .big{font-size:2.2rem;font-weight:800;color:var(--head);font-variant-numeric:tabular-nums}
@@ -443,7 +447,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
   /* ---------- Navigation ---------- */
   function go(tab, sub) {
-    S.tab = tab; S.sub = sub || null; S.showJobForm = false; S.confirmDel = null; S.editEntry = null; S.editSite = null; S.confirmSite = null; S.confirmLeave = null; S.q = null; S.confirmQ = null; S.insp = null; S.confirmI = null; S.confirmP = null; S.quoteNotes = null; S.evForm = null; S.todoForm = false; S.confirmEv = null;
+    S.tab = tab; S.sub = sub || null; S.showJobForm = false; S.confirmDel = null; S.editEntry = null; S.editSite = null; S.confirmSite = null; S.confirmLeave = null; S.q = null; S.confirmQ = null; S.insp = null; S.confirmI = null; S.confirmP = null; S.quoteNotes = null; S.evForm = null; S.todoForm = false; S.confirmEv = null; S.matForm = false;
     drawNav(); loadView();
   }
   function loadView() {
@@ -461,6 +465,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     else if (tab === 'mehr' && sub === 'team') job = loadTeam();
     else if (tab === 'mehr' && sub === 'angebote') job = loadAngebote();
     else if (tab === 'mehr' && sub === 'besichtigungen') job = loadBesichtigungen();
+    else if (tab === 'mehr' && sub === 'material') job = loadMat(true);
     else job = Promise.resolve();
     job.then(function () {
       if (S.tab !== tab || S.sub !== sub) return;
@@ -502,10 +507,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       if (S.sub === 'team') return backBtn() + viewTeam();
       if (S.sub === 'angebote') return backBtn() + viewAngebote();
       if (S.sub === 'besichtigungen') return backBtn() + viewBesichtigungen();
+      if (S.sub === 'material') return backBtn() + viewMaterial();
       return '<h2>Mehr</h2>' +
         '<button class="tile" data-act="tab" data-tab="stunden"><b>Stunden</b><span class="muted">Stundenzettel deiner Mitarbeiter</span></button>' +
         '<button class="tile" data-act="sub" data-sub="angebote"><b>Angebote</b><span class="muted">Angebote schreiben und als PDF sichern</span></button>' +
         '<button class="tile" data-act="sub" data-sub="besichtigungen"><b>Besichtigungen</b><span class="muted">Fotos und Notizen beim Kunden festhalten</span></button>' +
+        '<button class="tile" data-act="sub" data-sub="material"><b>Material</b><span class="muted">Fehlende Reiniger und Verbrauchsmaterial</span></button>' +
         '<button class="tile" data-act="sub" data-sub="fotos"><b>Fotos</b><span class="muted">Bilder deiner Mitarbeiter ansehen</span></button>' +
         '<button class="tile" data-act="sub" data-sub="objekte"><b>Objekte</b><span class="muted">Kunden und Adressen verwalten</span></button>' +
         '<button class="tile" data-act="sub" data-sub="team"><b>Team</b><span class="muted">Namen ändern und Zugänge sperren</span></button>';
@@ -530,7 +537,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     var p2 = isChef() ? api('GET', 'time_entries?select=started_at,profiles(name),sites(name)&ended_at=is.null') : Promise.resolve([]);
     var p3 = isChef() ? api('GET', 'todos?select=*&done=eq.false&due_date=lte.' + end + '&order=due_date.asc') : Promise.resolve([]);
     var p4 = isChef() ? api('GET', 'events?select=*&event_date=gte.' + today + '&event_date=lte.' + end + '&order=event_date.asc,start_time.asc') : Promise.resolve([]);
-    return Promise.all([p1, p2, p3, p4]).then(function (r) {
+    return Promise.all([p1, p2, p3, p4, loadMat(false)]).then(function (r) {
       S.d.jobs = r[0].map(sortTasks); S.d.running_all = r[1]; S.d.today = today; S.d.todayTodos = r[2].filter(function (x) { return x.due_date <= today; }); S.d.laterTodos = r[2].filter(function (x) { return x.due_date > today; });
       S.d.todayEvents = r[3].filter(function (e) { return e.event_date === today; }); S.d.laterEvents = r[3].filter(function (e) { return e.event_date > today; });
     });
@@ -544,6 +551,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       (chef && price != null ? '<div class="price">' + eur(price) + '</div>' : '') + '</div>';
     if (j.notes) h += '<p class="muted" style="margin:8px 0 0">' + esc(j.notes) + '</p>';
     if (site.notes) h += '<p class="muted" style="margin:6px 0 0">Hinweis zum Objekt: ' + esc(site.notes) + '</p>';
+    if (chef) h += matHint(j.site_id);
     if (withTasks && j.job_tasks && j.job_tasks.length) {
       h += '<div style="margin-top:10px">' + j.job_tasks.map(function (t) {
         return '<label class="chk"><input type="checkbox" data-task="' + esc(t.id) + '"' + (t.done ? ' checked' : '') + '><span>' + esc(t.label) + '</span></label>';
@@ -570,6 +578,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
           return '<label class="todo"><input type="checkbox" data-todo="' + esc(x.id) + '"><span class="t"><b>' + (x.important ? '<span class="star">! </span>' : '') + esc(x.title) + '</b>' + (x.due_date < today ? '<div class="late">überfällig seit ' + esc(shortDate(x.due_date)) + '</div>' : '') + '</span></label>';
         }).join('') + '</div>';
     }
+    h += matHeute();
     h += '<h2>Einsätze heute</h2>';
     h += now.length ? now.map(function (j) { return jobCard(j, true); }).join('') : '<div class="empty">Heute stehen keine Einsätze an.</div>';
     if (isChef()) {
@@ -617,7 +626,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       .then(function () {
         return api('GET', 'leave_requests?select=from_date,to_date,status,profiles(name)&status=eq.genehmigt&from_date=lte.' + weekEnd(S.week) + '&to_date=gte.' + S.week)
           .then(function (r) { S.d.weekleave = r; });
-      });
+      }).then(function () { return loadMat(false); });
   }
   function loadWoche() { return loadWeekJobs(); }
   function loadPlan() {
@@ -630,7 +639,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       jobsP = loadWeekJobs();
     }
     return Promise.all([
-      jobsP,
+      jobsP, S.planView === 'liste' ? loadMat(false) : null,
       api('GET', 'sites?select=*&order=name.asc').then(function (r) { S.d.sites = r; }),
       api('GET', 'profiles?select=*&order=name.asc').then(function (r) { S.d.staff = r; })
     ]);
@@ -870,6 +879,90 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (t < f) { toast('Das Ende liegt vor dem Beginn.', true); return; }
     api('POST', 'leave_requests', { from_date: f, to_date: t }).then(function () { toast('Antrag gesendet.'); loadView(); })
       .catch(function (e) { toast(e.message, true); });
+  }
+
+  /* ---------- Material ---------- */
+  var MAT_ITEMS = ['Allzweckreiniger', 'Glasreiniger', 'Sanitärreiniger', 'WC-Reiniger', 'Bodenreiniger', 'Spülmittel', 'Müllbeutel', 'Toilettenpapier', 'Handtuchpapier', 'Seife', 'Tücher', 'Schwämme'];
+  function loadMat(all) {
+    var q = 'material_requests?select=id,site_id,items,note,done,done_at,created_at,created_by,sites(name),profiles(name)&order=created_at.desc&limit=' + (all ? 80 : 40);
+    if (!all && isChef()) q += '&done=eq.false';
+    var ps = [api('GET', q).then(function (r) { S.d.mat = r; S.d.matErr = false; }).catch(function (e) { S.d.mat = []; S.d.matErr = /material_requests|relation|schema cache/i.test(e.message) ? 'sql' : e.message; })];
+    if (!S.d.sites || !S.d.sites.length) ps.push(api('GET', 'sites?select=id,name&order=name.asc').then(function (r) { S.d.sites = r; }).catch(function () {}));
+    return Promise.all(ps);
+  }
+  function matOpen() { return (S.d.mat || []).filter(function (m) { return !m.done; }); }
+  function matHint(siteId) {
+    if (!siteId) return '';
+    var list = matOpen().filter(function (m) { return m.site_id === siteId; });
+    if (!list.length) return '';
+    return '<div class="mhint">🧴 <b>Material mitbringen:</b> ' + esc(list.map(function (m) { return m.items; }).join(', ')) + '</div>';
+  }
+  function matForm() {
+    var sites = S.d.sites || [];
+    return '<div class="card"><b>Was fehlt?</b>' +
+      '<label class="f" for="mt-site">Objekt</label><select id="mt-site">' + sites.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>'; }).join('') + '</select>' +
+      '<div class="mchips">' + MAT_ITEMS.map(function (n) { return '<label><input type="checkbox" class="mt-it" value="' + esc(n) + '"><span>' + esc(n) + '</span></label>'; }).join('') + '</div>' +
+      '<label class="f" for="mt-other">Sonstiges (optional)</label><input type="text" id="mt-other" placeholder="z. B. Edelstahlpflege">' +
+      '<label class="f" for="mt-note">Notiz (optional)</label><input type="text" id="mt-note" placeholder="z. B. nur noch halbe Flasche">' +
+      '<div class="actions"><button class="btn" data-act="matsave">Melden</button><button class="btn ghost" data-act="matform">Abbrechen</button></div></div>';
+  }
+  function matSave() {
+    if (S.busy) return;
+    var site = $('mt-site') ? $('mt-site').value : '';
+    var items = Array.prototype.slice.call(document.querySelectorAll('.mt-it')).filter(function (c) { return c.checked; }).map(function (c) { return c.value; });
+    var other = $('mt-other').value.trim(), note = $('mt-note').value.trim();
+    if (other) items.push(other);
+    if (!site) { toast('Bitte ein Objekt wählen.', true); return; }
+    if (!items.length) { toast('Bitte antippen, was fehlt.', true); return; }
+    S.busy = true;
+    api('POST', 'material_requests', { site_id: site, items: items.join(', '), note: note || null })
+      .then(function () { S.busy = false; S.matForm = false; toast('Gemeldet. Danke!'); loadView(); })
+      .catch(function (e) { S.busy = false; toast(/material_requests|relation|schema cache/i.test(e.message) ? 'Bitte zuerst den SQL-Teil in Supabase ausführen.' : e.message, true); });
+  }
+  function matDone(id) {
+    api('PATCH', 'material_requests?id=eq.' + id, { done: true, done_at: new Date().toISOString() })
+      .then(function () { toast('Abgehakt.'); loadView(); }).catch(function (e) { toast(e.message, true); });
+  }
+  function matItem(m, withBtn) {
+    var h = '<div class="card"><div class="row"><div><b>' + esc(m.sites ? m.sites.name : 'Objekt') + '</b><div>' + esc(m.items) + '</div>' +
+      (m.note ? '<div class="muted">' + esc(m.note) + '</div>' : '') +
+      '<div class="muted">' + (isChef() ? esc(m.profiles ? m.profiles.name : '') + ' · ' : '') + fmtDayTime(m.created_at) + '</div></div>' +
+      '<span class="pill ' + (m.done ? 'ok' : 'warn') + '">' + (m.done ? 'erledigt' : 'offen') + '</span></div>';
+    if (withBtn && isChef() && !m.done) h += '<div class="actions"><button class="btn small" data-act="matdone" data-id="' + esc(m.id) + '">Geliefert – abhaken</button></div>';
+    return h + '</div>';
+  }
+  function matSqlNote() { return S.d.matErr === 'sql' ? '<div class="empty">Material-Meldungen sind noch nicht eingerichtet. Bitte den SQL-Teil in Supabase ausführen.</div>' : ''; }
+  function matHeute() {
+    if (S.d.matErr === 'sql') return isChef() ? '<h2>Material fehlt</h2>' + matSqlNote() : '';
+    var h = '';
+    if (isChef()) {
+      var open = matOpen();
+      if (!open.length && !S.matForm) return '';
+      h += '<h2>🧴 Material fehlt</h2>';
+      if (S.matForm) h += matForm();
+      h += open.map(function (m) { return matItem(m, true); }).join('');
+      return h;
+    }
+    h += S.matForm ? matForm() : '<button class="btn full ghost" style="margin-top:14px" data-act="matform">🧴 Material fehlt? Melden</button>';
+    var mine = (S.d.mat || []).filter(function (m) { return !m.done; }).slice(0, 5);
+    if (mine.length) h += '<h2>Deine Meldungen</h2>' + mine.map(function (m) { return matItem(m, false); }).join('');
+    return h;
+  }
+  function viewMaterial() {
+    var list = S.d.mat || [], open = list.filter(function (m) { return !m.done; }), done = list.filter(function (m) { return m.done; }).slice(0, 20);
+    var h = '<div class="row" style="margin-top:22px;align-items:center"><h3 style="font-size:1.15rem">Material</h3>' +
+      (S.d.matErr === 'sql' ? '' : '<button class="btn small" data-act="matform">' + (S.matForm ? 'Schließen' : 'Neu melden') + '</button>') + '</div>';
+    if (S.d.matErr === 'sql') return h + matSqlNote();
+    if (S.matForm) h += matForm();
+    h += '<h2>Offen – mitbringen</h2>';
+    if (open.length) {
+      var by = {}, order = [];
+      open.forEach(function (m) { var k = m.sites ? m.sites.name : 'Objekt'; if (!by[k]) { by[k] = []; order.push(k); } by[k].push(m.items); });
+      h += '<div class="card"><b>Mitbringliste</b>' + order.sort().map(function (k) { return '<div style="padding:6px 0;border-top:1px solid var(--line)"><b>' + esc(k) + ':</b> ' + esc(by[k].join(', ')) + '</div>'; }).join('') + '</div>';
+      h += open.map(function (m) { return matItem(m, true); }).join('');
+    } else h += '<div class="empty">Nichts offen. Alles da!</div>';
+    if (done.length) h += '<h2>Zuletzt erledigt</h2>' + done.map(function (m) { return matItem(m, false); }).join('');
+    return h;
   }
 
   /* ---------- Fotos ---------- */
@@ -1384,6 +1477,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (a === 'tab') { go(b.getAttribute('data-tab')); return; }
     if (a === 'sub') { go('mehr', b.getAttribute('data-sub') || null); return; }
     if (a === 'reload') { loadView(); return; }
+    if (a === 'matform') { S.matForm = !S.matForm; rerender(); return; }
+    if (a === 'matsave') { matSave(); return; }
+    if (a === 'matdone') { matDone(id); return; }
     if (a === 'wx') { enableWeather(); return; }
     if (a === 'toggleform') { S.showJobForm = !S.showJobForm; rerender(); return; }
     if (a === 'savejob') { saveJob(); return; }
