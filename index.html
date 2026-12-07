@@ -100,6 +100,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .login img{width:100%;max-width:300px;display:block;margin:0 auto 18px}
 .err-text{color:var(--bad);font-size:.88rem;margin-top:10px;min-height:1.2em}
 [hidden]{display:none!important}
+input.srch{width:100%;font:16px var(--font);padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--input);color:var(--ink);margin:12px 0 4px;-webkit-appearance:none;appearance:none}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}
 .cal .h{font-size:.72rem;font-weight:700;color:var(--muted);text-align:center;padding:4px 0}
 .cal button{position:relative;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:9px 0 14px;font:inherit;font-weight:600;color:var(--ink);cursor:pointer;min-height:44px}
@@ -463,14 +464,29 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     else job = Promise.resolve();
     job.then(function () {
       if (S.tab !== tab || S.sub !== sub) return;
-      main.innerHTML = renderView();
+      main.innerHTML = renderView(); applyFilter();
       if (tab === 'heute' && isChef()) refreshNews();
     }).catch(function (e) {
       if (S.tab !== tab) return;
       main.innerHTML = '<div class="empty">Das hat nicht geklappt:<br>' + esc(e.message) + '<div class="actions" style="justify-content:center"><button class="btn small" data-act="reload">Nochmal versuchen</button></div></div>';
     });
   }
-  function rerender() { var m = $('main'); if (m) m.innerHTML = renderView(); }
+  var SEARCH = {};
+  function searchBox(key, ph) {
+    return '<input type="search" class="srch" data-srch="' + key + '" placeholder="' + esc(ph) + '" value="' + esc(SEARCH[key] || '') + '" autocomplete="off" aria-label="Suche">' +
+      '<div class="empty srch-none" hidden>Keine Treffer.</div>';
+  }
+  function applyFilter() {
+    var inp = document.querySelector('input.srch'); if (!inp) return;
+    var q = inp.value.trim().toLowerCase(), items = document.querySelectorAll('#main .sitem'), shown = 0;
+    Array.prototype.forEach.call(items, function (el) {
+      var txt = ((el.getAttribute('data-s') || '') + ' ' + el.textContent).toLowerCase();
+      var ok = !q || txt.indexOf(q) >= 0;
+      el.hidden = !ok; if (ok) shown++;
+    });
+    var none = document.querySelector('#main .srch-none'); if (none) none.hidden = !(q && items.length && !shown);
+  }
+  function rerender() { var m = $('main'); if (m) { m.innerHTML = renderView(); applyFilter(); } }
   function renderView() {
     var t = S.tab;
     if (t === 'heute') return viewHeute();
@@ -1069,9 +1085,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       var list = S.d.insps || [];
       var h = '<div class="row" style="margin-top:22px;align-items:center"><h3 style="font-size:1.15rem">Besichtigungen</h3><button class="btn small" data-act="inew">Neue Besichtigung</button></div>';
       if (!list.length) return h + '<div class="empty" style="margin-top:12px">Noch keine Besichtigungen.</div>';
+      if (list.length > 1) h += searchBox('insp', 'Besichtigung suchen (Kunde, Adresse, Notiz)');
       return h + list.map(function (x) {
         var n = (x.inspection_photos || []).length;
-        return '<div class="card" style="margin-top:10px"><div class="row"><div><b>' + esc(x.customer_name) + '</b><div class="muted">' + esc(deDate(x.visit_date)) + ' · ' + n + ' Foto' + (n === 1 ? '' : 's') + '</div></div>' +
+        return '<div class="card sitem" data-s="' + esc((x.customer_address || '') + ' ' + (x.notes || '')) + '" style="margin-top:10px"><div class="row"><div><b>' + esc(x.customer_name) + '</b><div class="muted">' + esc(deDate(x.visit_date)) + ' · ' + n + ' Foto' + (n === 1 ? '' : 's') + '</div></div>' +
           '<button class="btn small" data-act="iopen" data-id="' + esc(x.id) + '">Öffnen</button></div></div>';
       }).join('');
     }
@@ -1181,9 +1198,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     var list = S.d.quotes || [];
     var h = '<div class="row" style="margin-top:22px;align-items:center"><h3 style="font-size:1.15rem">Angebote</h3><button class="btn small" data-act="qnew">Neues Angebot</button></div>';
     if (!list.length) return h + '<div class="empty" style="margin-top:12px">Noch keine Angebote.</div>';
+    if (list.length > 1) h += searchBox('quotes', 'Angebot suchen (Nummer, Kunde, Adresse)');
     return h + list.map(function (q) {
       var tt = calcQ(q), id = esc(q.id);
-      return '<div class="card" style="margin-top:10px"><div class="row"><div><b>' + esc(q.number) + '</b><div>' + esc(q.customer_name) + '</div><div class="muted">' + esc(deDate(q.quote_date)) + '</div></div>' +
+      var sx = esc((q.customer_address || '') + ' ' + (q.items || []).map(function (i) { return i.title; }).join(' '));
+      return '<div class="card sitem" data-s="' + sx + '" style="margin-top:10px"><div class="row"><div><b>' + esc(q.number) + '</b><div>' + esc(q.customer_name) + '</div><div class="muted">' + esc(deDate(q.quote_date)) + '</div></div>' +
         '<div class="price">' + eur(tt.gross) + '</div></div><div class="actions">' +
         '<button class="btn small" data-act="qview" data-id="' + id + '">Ansehen / PDF</button>' +
         '<button class="btn small ghost" data-act="qedit" data-id="' + id + '">Bearbeiten</button>' +
@@ -1290,6 +1309,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       '<label class="f" for="ob-notes">Hinweise (Zugang, Schlüssel, Besonderheiten)</label><textarea id="ob-notes"></textarea>' +
       '<button class="btn full" style="margin-top:12px" data-act="addsite">Objekt anlegen</button></div>';
     var sites = S.d.sites || [];
+    if (sites.length > 1) h += searchBox('sites', 'Objekt suchen (Name oder Adresse)');
     h += sites.length ? sites.map(function (s) {
       var id = esc(s.id);
       if (S.editSite === s.id) {
@@ -1298,7 +1318,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
           '<label class="f" for="se-notes">Hinweise</label><textarea id="se-notes">' + esc(s.notes || '') + '</textarea>' +
           '<div class="actions"><button class="btn small" data-act="sitesave" data-id="' + id + '">Speichern</button><button class="btn small ghost" data-act="sitecancel">Abbrechen</button></div></div>';
       }
-      return '<div class="card"><b>' + esc(s.name) + '</b><div class="muted">' + esc(s.address || '') + '</div>' + (s.notes ? '<p class="muted" style="margin:6px 0 0">' + esc(s.notes) + '</p>' : '') +
+      return '<div class="card sitem" data-s="' + esc((s.notes || '')) + '"><b>' + esc(s.name) + '</b><div class="muted">' + esc(s.address || '') + '</div>' + (s.notes ? '<p class="muted" style="margin:6px 0 0">' + esc(s.notes) + '</p>' : '') +
         '<div class="actions"><button class="btn small ghost" data-act="sitedit" data-id="' + id + '">Bearbeiten</button>' +
         (S.confirmSite === s.id
           ? '<button class="btn small danger" data-act="sitedel" data-id="' + id + '">Wirklich löschen</button><button class="btn small ghost" data-act="sitedelno">Abbrechen</button>'
@@ -1474,6 +1494,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (a === 'toggleactive') {
       api('PATCH', 'profiles?id=eq.' + id, { active: b.getAttribute('data-on') === '1' }).then(function () { loadView(); }).catch(function (e) { toast(e.message, true); });
     }
+  });
+  document.addEventListener('input', function (ev) {
+    var t = ev.target;
+    if (t.classList && t.classList.contains('srch')) { SEARCH[t.getAttribute('data-srch')] = t.value; applyFilter(); }
   });
   document.addEventListener('change', function (ev) {
     var t = ev.target;
