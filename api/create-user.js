@@ -3,10 +3,13 @@
 // (Supabase: Project Settings -> API Keys -> secret key bzw. service_role).
 
 const SB_URL = process.env.SUPABASE_URL || 'https://tflunjhdltyksbsuyrol.supabase.co';
-const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+const KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || '').trim();
 
 function adminHeaders(extra) {
-  return Object.assign({ apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' }, extra || {});
+  // Neue Schlüssel (sb_secret_...) nur als apikey senden, alte JWT-Schlüssel zusätzlich als Authorization
+  const h = { apikey: KEY, 'Content-Type': 'application/json' };
+  if (!KEY.startsWith('sb_')) h.Authorization = 'Bearer ' + KEY;
+  return Object.assign(h, extra || {});
 }
 async function readJson(r) {
   const t = await r.text();
@@ -31,7 +34,10 @@ module.exports = async (req, res) => {
   const caller = await readJson(ur);
   const pr = await fetch(SB_URL + '/rest/v1/profiles?select=role,active&id=eq.' + encodeURIComponent(caller.id), { headers: adminHeaders() });
   const prof = (await readJson(pr)) || [];
-  if (!pr.ok || !prof[0] || prof[0].role !== 'chef' || prof[0].active === false) {
+  if (!pr.ok) {
+    return send(res, 500, { error: 'Profil konnte nicht gelesen werden (HTTP ' + pr.status + '): ' + JSON.stringify(prof).slice(0, 200) });
+  }
+  if (!Array.isArray(prof) || !prof[0] || prof[0].role !== 'chef' || prof[0].active === false) {
     return send(res, 403, { error: 'Nur der Chef darf Mitarbeiter anlegen.' });
   }
 
