@@ -937,10 +937,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     var h = '';
     if (isChef()) {
       var open = matOpen();
-      if (!open.length && !S.matForm) return '';
-      h += '<h2>🧴 Material fehlt</h2>';
-      if (S.matForm) h += matForm();
-      h += open.map(function (m) { return matItem(m, true); }).join('');
+      h += S.matForm ? '<h2>🧴 Material fehlt</h2>' + matForm() : '<button class="btn full ghost" style="margin-top:14px" data-act="matform">🧴 Material fehlt? Eintragen</button>';
+      if (open.length) h += (S.matForm ? '' : '<h2>🧴 Material fehlt</h2>') + open.map(function (m) { return matItem(m, true); }).join('');
       return h;
     }
     h += S.matForm ? matForm() : '<button class="btn full ghost" style="margin-top:14px" data-act="matform">🧴 Material fehlt? Melden</button>';
