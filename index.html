@@ -448,7 +448,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
   /* ---------- Navigation ---------- */
   function go(tab, sub) {
-    S.tab = tab; S.sub = sub || null; S.showJobForm = false; S.confirmDel = null; S.editEntry = null; S.editSite = null; S.confirmSite = null; S.confirmLeave = null; S.q = null; S.confirmQ = null; S.insp = null; S.confirmI = null; S.confirmP = null; S.quoteNotes = null; S.evForm = null; S.todoForm = false; S.confirmEv = null; S.matForm = false; S.nuForm = false; S.newUser = null;
+    S.tab = tab; S.sub = sub || null; S.showJobForm = false; S.editJob = null; S.confirmDel = null; S.editEntry = null; S.editSite = null; S.confirmSite = null; S.confirmLeave = null; S.q = null; S.confirmQ = null; S.insp = null; S.confirmI = null; S.confirmP = null; S.quoteNotes = null; S.evForm = null; S.todoForm = false; S.confirmEv = null; S.matForm = false; S.nuForm = false; S.newUser = null;
     drawNav(); loadView();
   }
   function loadView() {
@@ -558,8 +558,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
         return '<label class="chk"><input type="checkbox" data-task="' + esc(t.id) + '"' + (t.done ? ' checked' : '') + '><span>' + esc(t.label) + '</span></label>';
       }).join('') + '</div>';
     }
+    if (chef && S.tab === 'plan' && S.editJob === j.id) return h + jobEditForm(j) + '</div>';
     if (chef && S.tab === 'plan') {
-      h += '<div class="actions">' + (S.confirmDel === j.id
+      h += '<div class="actions">' + (S.confirmDel === j.id ? '' : '<button class="btn small" data-act="jobedit" data-id="' + esc(j.id) + '">Bearbeiten</button>') + (S.confirmDel === j.id
         ? '<button class="btn small danger" data-act="deljob" data-id="' + esc(j.id) + '">Nur diesen löschen</button>' +
           '<button class="btn small danger" data-act="delfrom" data-id="' + esc(j.id) + '">Diesen und alle folgenden</button>' +
           '<button class="btn small ghost" data-act="canceldel">Abbrechen</button>'
@@ -700,6 +701,61 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       '<label class="f" for="jf-tasks">Checkliste, eine Aufgabe pro Zeile</label><textarea id="jf-tasks" placeholder="Böden wischen&#10;Sanitärräume reinigen"></textarea>' +
       '<label class="f" for="jf-notes">Notiz</label><input type="text" id="jf-notes">' +
       '<button class="btn full" style="margin-top:14px" data-act="savejob">Einsatz speichern</button></div>';
+  }
+  function jobEditForm(j) {
+    var sites = activeSites();
+    if (j.site_id && !sites.some(function (x) { return x.id === j.site_id; })) {
+      var cur = (S.d.sites || []).filter(function (x) { return x.id === j.site_id; })[0]; if (cur) sites = [cur].concat(sites);
+    }
+    var staff = (S.d.staff || []).filter(function (p) { return p.active || p.id === j.employee_id; });
+    var price = priceOf(j), tasks = (j.job_tasks || []).map(function (t) { return t.label; }).join('\n');
+    var opt = function (v, label, sel) { return '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(label) + '</option>'; };
+    return '<div style="margin-top:12px;border-top:1px solid var(--line);padding-top:2px"><b style="display:block;margin-top:10px">Einsatz bearbeiten</b>' +
+      '<label class="f" for="je-site">Objekt</label><select id="je-site">' + sites.map(function (x) { return opt(x.id, x.name + (x.archived ? ' (archiviert)' : ''), x.id === j.site_id); }).join('') + '</select>' +
+      '<div class="grid2"><div><label class="f" for="je-date">Datum</label><input type="date" id="je-date" value="' + esc(j.job_date) + '"></div>' +
+      '<div><label class="f" for="je-time">Uhrzeit</label><input type="time" id="je-time" value="' + esc((j.start_time || '').slice(0, 5)) + '"></div></div>' +
+      '<label class="f" for="je-emp">Mitarbeiter</label><select id="je-emp">' + staff.map(function (p) { return opt(p.id, (p.name || 'Ohne Namen') + (p.active ? '' : ' (gesperrt)'), p.id === j.employee_id); }).join('') + '</select>' +
+      '<label class="f" for="je-price">Preis in Euro (nur für dich sichtbar)</label><input type="number" id="je-price" inputmode="decimal" min="0" step="0.01" value="' + (price != null ? esc(price) : '') + '">' +
+      '<label class="f" for="je-tasks">Checkliste, eine Aufgabe pro Zeile</label><textarea id="je-tasks">' + esc(tasks) + '</textarea>' +
+      '<label class="f" for="je-notes">Notiz / Hinweis</label><input type="text" id="je-notes" value="' + esc(j.notes || '') + '">' +
+      '<div id="je-warn" class="empty" style="margin-top:12px;border-color:var(--warn);color:var(--warn);text-align:left" hidden></div>' +
+      '<div class="actions"><button class="btn small" data-act="jobsave" data-id="' + esc(j.id) + '">Änderungen speichern</button><button class="btn small ghost" data-act="jobeditno">Abbrechen</button></div></div>';
+  }
+  function saveJobEdit(id) {
+    if (S.busy) return;
+    var j = findJob(id); if (!j) return;
+    var site = $('je-site').value, date = $('je-date').value, time = $('je-time').value, emp = $('je-emp').value;
+    var price = $('je-price').value.trim().replace(',', '.'), notes = $('je-notes').value.trim();
+    var tasks = $('je-tasks').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+    if (!site || !date || !emp) { toast('Bitte Objekt, Datum und Mitarbeiter wählen.', true); return; }
+    var empP = (S.d.staff || []).filter(function (p) { return p.id === emp; })[0];
+    if (workDays(empP).indexOf(wdOf(date)) < 0 && !S.warnOk) {
+      var w = $('je-warn');
+      w.textContent = (empP && empP.name ? empP.name : 'Diese Person') + ' arbeitet nicht am ' + WDN[wdOf(date)] + '. Tippe noch einmal auf „Änderungen speichern“, wenn es trotzdem so sein soll.';
+      w.hidden = false; S.warnOk = true; w.scrollIntoView({ block: 'center' });
+      return;
+    }
+    S.warnOk = false; S.busy = true;
+    var hadPrice = Array.isArray(j.job_prices) ? j.job_prices.length > 0 : !!j.job_prices;
+    var newPrice = price !== '' && !isNaN(parseFloat(price)) ? parseFloat(price) : null;
+    var oldTasks = (j.job_tasks || []).map(function (t) { return t.label; });
+    var doneBy = {}; (j.job_tasks || []).forEach(function (t) { if (t.done) doneBy[t.label] = true; });
+    api('PATCH', 'jobs?id=eq.' + id, { site_id: site, job_date: date, start_time: time || null, employee_id: emp, notes: notes || null }).then(function () {
+      var more = [];
+      if (newPrice != null) more.push(hadPrice ? api('PATCH', 'job_prices?job_id=eq.' + id, { price: newPrice }) : api('POST', 'job_prices', { job_id: id, price: newPrice }));
+      else if (hadPrice) more.push(api('DELETE', 'job_prices?job_id=eq.' + id));
+      if (tasks.join('\n') !== oldTasks.join('\n')) {
+        more.push(api('DELETE', 'job_tasks?job_id=eq.' + id).then(function () {
+          if (!tasks.length) return;
+          return api('POST', 'job_tasks', tasks.map(function (tk, i) { return { job_id: id, label: tk, sort: i, done: !!doneBy[tk] }; }));
+        }));
+      }
+      return Promise.all(more);
+    }).then(function () {
+      S.busy = false; S.editJob = null; toast('Einsatz geändert.');
+      if (S.planView === 'woche') S.week = isoDate(mondayOf(new Date(date + 'T12:00:00')));
+      loadView();
+    }).catch(function (e) { S.busy = false; toast(e.message, true); });
   }
   function saveJob() {
     if (S.busy) return;
@@ -1571,7 +1627,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (a === 'wx') { enableWeather(); return; }
     if (a === 'toggleform') { S.showJobForm = !S.showJobForm; rerender(); return; }
     if (a === 'savejob') { saveJob(); return; }
-    if (a === 'askdel') { S.confirmDel = id; rerender(); return; }
+    if (a === 'askdel') { S.confirmDel = id; S.editJob = null; rerender(); return; }
+    if (a === 'jobedit') { S.editJob = id; S.confirmDel = null; S.warnOk = false; rerender(); return; }
+    if (a === 'jobeditno') { S.editJob = null; S.warnOk = false; rerender(); return; }
+    if (a === 'jobsave') { saveJobEdit(id); return; }
     if (a === 'canceldel') { S.confirmDel = null; rerender(); return; }
     if (a === 'deljob') { api('DELETE', 'jobs?id=eq.' + id).then(function () { toast('Einsatz gelöscht.'); S.confirmDel = null; loadView(); }).catch(function (e) { toast(e.message, true); }); return; }
     if (a === 'week') {
@@ -1579,7 +1638,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       S.week = dd === 0 ? isoDate(mondayOf(new Date())) : isoDate(addDays(new Date(S.week + 'T12:00:00'), 7 * dd));
       loadView(); return;
     }
-    if (a === 'planview') { S.planView = b.getAttribute('data-v'); S.showJobForm = false; S.confirmDel = null; loadView(); return; }
+    if (a === 'planview') { S.planView = b.getAttribute('data-v'); S.showJobForm = false; S.editJob = null; S.confirmDel = null; loadView(); return; }
     if (a === 'delfrom') {
       var jb = findJob(id); if (!jb) return;
       var q = 'jobs?site_id=eq.' + jb.site_id + '&employee_id=' + (jb.employee_id ? 'eq.' + jb.employee_id : 'is.null') +
@@ -1689,6 +1748,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   document.addEventListener('change', function (ev) {
     var t = ev.target;
     if (t.classList && t.classList.contains('jf-wd')) { S.warnOk = false; var wb2 = $('jf-warn'); if (wb2) wb2.hidden = true; }
+    if (t.id && t.id.indexOf('je-') === 0) { S.warnOk = false; var we = $('je-warn'); if (we) we.hidden = true; }
     if (t.id && t.id.indexOf('jf-') === 0) { S.warnOk = false; var wb = $('jf-warn'); if (wb) wb.hidden = true; }
     if (t.id === 'jf-rep') { var bx = $('jf-repbox'); if (bx) bx.hidden = t.value === '0'; return; }
     if (t.getAttribute && t.getAttribute('data-task')) {
