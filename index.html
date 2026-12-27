@@ -150,6 +150,18 @@ input.srch{width:100%;font:16px var(--font);padding:11px 12px;border:1px solid v
   #docbar{display:none!important}
   .sheet{zoom:1!important;margin:0!important;box-shadow:none}
 }
+.mgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:10px}
+.mhead{font-size:.72rem;text-align:center;color:var(--muted);font-weight:700}
+.mcell{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:5px 1px;min-height:56px;text-align:center;font:inherit;color:var(--ink);cursor:pointer;min-width:0}
+.mcell.out{opacity:.4}
+.mcell.today{border:2px solid var(--blue)}
+.mcell b{display:block;font-size:.9rem}
+.mcell small{display:block;font-size:.72rem;color:var(--muted)}
+.mcell .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-top:3px}
+.dot.ok{background:var(--good)} .dot.warn{background:var(--warn)} .dot.bad{background:var(--bad)}
+.bpr{padding:8px 0;border-top:1px solid var(--line)}
+.bpr:first-child{border-top:0}
+.bpg{font-weight:700;margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .wdays{display:flex;gap:6px;flex-wrap:wrap}
 .wd{position:relative;display:inline-flex}
 .wd input{position:absolute;opacity:0;pointer-events:none}
@@ -323,7 +335,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   }
 
   /* ---------- Zustand ---------- */
-  var S = { profile: null, tab: 'heute', sub: null, d: {}, showJobForm: false, confirmDel: null, editEntry: null, month: monthKey(new Date()), busy: false, week: isoDate(mondayOf(new Date())), planView: 'woche', editSite: null, confirmSite: null, confirmLeave: null, q: null, confirmQ: null, insp: null, confirmI: null, confirmP: null, quoteNotes: null, warnOk: false, calMonth: monthKey(new Date()), calDay: isoDate(new Date()), kv: 'kal', evForm: null, todoForm: false, showDone: false, confirmEv: null, inv: null, confirmInv: null };
+  var S = { profile: null, tab: 'heute', sub: null, d: {}, showJobForm: false, confirmDel: null, editEntry: null, month: monthKey(new Date()), busy: false, week: isoDate(mondayOf(new Date())), planView: 'woche', editSite: null, confirmSite: null, confirmLeave: null, q: null, confirmQ: null, insp: null, confirmI: null, confirmP: null, quoteNotes: null, warnOk: false, calMonth: monthKey(new Date()), calDay: isoDate(new Date()), kv: 'kal', evForm: null, todoForm: false, showDone: false, confirmEv: null, inv: null, confirmInv: null, bp: { v: 'woche', day: isoDate(new Date()), week: isoDate(mondayOf(new Date())), month: monthKey(new Date()), form: null, confirm: null, imp: null } };
   function isChef() { return !!S.profile && S.profile.role === 'chef'; }
   function tabsFor() {
     return isChef()
@@ -461,6 +473,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     else if (tab === 'mehr' && sub === 'team') job = loadTeam();
     else if (tab === 'mehr' && sub === 'angebote') job = loadAngebote();
     else if (tab === 'mehr' && sub === 'rechnungen') job = loadRechnungen();
+    else if (tab === 'mehr' && sub === 'besetzung') job = loadBesetzung();
     else if (tab === 'mehr' && sub === 'besichtigungen') job = loadBesichtigungen();
     else job = Promise.resolve();
     job.then(function () {
@@ -503,10 +516,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       if (S.sub === 'team') return backBtn() + viewTeam();
       if (S.sub === 'angebote') return backBtn() + viewAngebote();
       if (S.sub === 'rechnungen') return backBtn() + viewRechnungen();
+      if (S.sub === 'besetzung') return backBtn() + viewBesetzung();
       if (S.sub === 'besichtigungen') return backBtn() + viewBesichtigungen();
       return '<h2>Mehr</h2>' +
         '<button class="tile" data-act="tab" data-tab="stunden"><b>Stunden</b><span class="muted">Stundenzettel deiner Mitarbeiter</span></button>' +
         '<button class="tile" data-act="sub" data-sub="angebote"><b>Angebote</b><span class="muted">Angebote schreiben und als PDF sichern</span></button>' +
+        '<button class="tile" data-act="sub" data-sub="besetzung"><b>Besetzungsplan</b><span class="muted">Wer ist wann in welchem Objekt: Monat, Woche, Tag</span></button>' +
         '<button class="tile" data-act="sub" data-sub="rechnungen"><b>Rechnungen</b><span class="muted">Rechnungen schreiben, als PDF sichern, bezahlt markieren</span></button>' +
         '<button class="tile" data-act="sub" data-sub="besichtigungen"><b>Besichtigungen</b><span class="muted">Fotos und Notizen beim Kunden festhalten</span></button>' +
         '<button class="tile" data-act="sub" data-sub="fotos"><b>Fotos</b><span class="muted">Bilder deiner Mitarbeiter ansehen</span></button>' +
@@ -1304,6 +1319,311 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (avail < w) { sh.style.zoom = (avail / w).toFixed(3); }
   }
 
+
+  /* ---------- Besetzungsplan ---------- */
+  var WDL = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+  var MODES = { jede: 'Jede Woche', gerade: 'Gerade Kalenderwoche', ungerade: 'Ungerade Kalenderwoche' };
+  var RULES = ['Monatlich immer: Geländer, Fußleisten, Spinnweben.', 'Einmal im Jahr: Lampen vom Dreck befreien, Lichtschalter abwischen.',
+    'Keine Bilder oder Privatgegenstände in Treppenhäusern putzen.', 'Pflanzen nur auf Rollen verschieben.',
+    'Extra-Wünsche nur über die Hausverwaltung, da ein Eigentümer allein oder Mieter nicht entscheiden darf.',
+    'Kellerflächen nicht freiräumen, deshalb Aushang im Keller.',
+    'Auf Rechnungen für Februar, Mai, August und November achten: Vordächer, Keller und Fenster werden extra berechnet.'];
+  function bpRange() {
+    var b = S.bp;
+    if (b.v === 'monat') {
+      var y = +b.month.slice(0, 4), m = +b.month.slice(5) - 1;
+      return [isoDate(mondayOf(new Date(y, m, 1, 12))), isoDate(addDays(mondayOf(new Date(y, m + 1, 0, 12)), 6))];
+    }
+    if (b.v === 'tag') return [b.day, b.day];
+    return [b.week, weekEnd(b.week)];
+  }
+  function loadBesetzung() {
+    var r = bpRange();
+    S.d.bpErr = null;
+    return Promise.all([
+      api('GET', 'plan_items?select=*,sites(name)'),
+      api('GET', 'site_contacts?select=*'),
+      api('GET', 'profiles?select=*&order=name.asc'),
+      api('GET', 'sites?select=*&order=name.asc'),
+      api('GET', 'leave_requests?select=employee_id,from_date,to_date&status=eq.genehmigt&from_date=lte.' + r[1] + '&to_date=gte.' + r[0]),
+      api('GET', 'jobs?select=id,site_id,job_date,employee_id&job_date=gte.' + r[0] + '&job_date=lte.' + r[1])
+    ]).then(function (x) {
+      S.d.bp = x[0].sort(function (a, b) { return bpName(a).localeCompare(bpName(b), 'de'); });
+      S.d.bpc = {}; x[1].forEach(function (c) { S.d.bpc[c.site_id] = c; });
+      S.d.staff = x[2]; S.d.sites = x[3]; S.d.bpleave = x[4]; S.d.bpjobs = x[5];
+    }).catch(function (e) { S.d.bpErr = e.message; S.d.bp = []; });
+  }
+  function bpName(it) { return (it.sites && it.sites.name) || '?'; }
+  function bpStaff() { return (S.d.staff || []).filter(function (p) { return p.active; }); }
+  function empName(id) { var p = (S.d.staff || []).filter(function (x) { return x.id === id; })[0]; return p ? (p.name || 'Ohne Namen') : ''; }
+  function bpActive(it, ds) {
+    if (it.weekday === null || it.weekday === undefined || wdOf(ds) !== it.weekday) return false;
+    if (it.week_mode === 'gerade') return isoWeek(ds) % 2 === 0;
+    if (it.week_mode === 'ungerade') return isoWeek(ds) % 2 === 1;
+    return true;
+  }
+  function bpDay(ds) { return (S.d.bp || []).filter(function (it) { return bpActive(it, ds); }); }
+  function onLeave(emp, ds) { return (S.d.bpleave || []).some(function (l) { return l.employee_id === emp && l.from_date <= ds && l.to_date >= ds; }); }
+  function hasJob(it, ds) { return (S.d.bpjobs || []).some(function (j) { return j.site_id === it.site_id && j.job_date === ds; }); }
+  function offDay(emp, ds) { var p = (S.d.staff || []).filter(function (x) { return x.id === emp; })[0]; return !!p && workDays(p).indexOf(wdOf(ds)) < 0; }
+  function bpProblem(it, ds) { return !it.employee_id ? 'bad' : (onLeave(it.employee_id, ds) || offDay(it.employee_id, ds)) ? 'warn' : ''; }
+  function bpFlags(it, ds) {
+    var f = [];
+    if (!it.employee_id) f.push('<span class="pill bad">nicht besetzt</span>');
+    else {
+      if (onLeave(it.employee_id, ds)) f.push('<span class="pill warn">Urlaub</span>');
+      else if (offDay(it.employee_id, ds)) f.push('<span class="pill warn">arbeitet nicht</span>');
+    }
+    if (hasJob(it, ds)) f.push('<span class="pill ok">eingeplant</span>');
+    return f.join(' ');
+  }
+  function bpExtras(it) {
+    var o = [];
+    if (it.biweekly) o.push('Alle 2 Wochen: ' + it.biweekly);
+    if (it.monthly) o.push('Monatlich: ' + it.monthly);
+    if (it.quarterly) o.push('Quartal: ' + it.quarterly);
+    if (it.halfyearly) o.push('Halbjahr: ' + it.halfyearly);
+    if (it.yearly) o.push('Jährlich: ' + it.yearly);
+    return o;
+  }
+  function bpRow(it, ds, detail) {
+    var h = '<div class="bpr"><div class="row"><div><b>' + esc(bpName(it)) + '</b>' + (it.week_mode !== 'jede' ? ' <span class="pill">' + (it.week_mode === 'gerade' ? 'gerade KW' : 'ungerade KW') + '</span>' : '') + '</div><div>' + bpFlags(it, ds) + '</div></div>';
+    if (it.tasks) h += '<div class="muted">' + esc(it.tasks) + '</div>';
+    if (detail) {
+      bpExtras(it).forEach(function (x) { h += '<div class="muted">' + esc(x) + '</div>'; });
+      if (it.remark) h += '<div class="muted">Hinweis: ' + esc(it.remark) + '</div>';
+      var c = (S.d.bpc || {})[it.site_id];
+      if (c) { var cl = [c.client, c.contact, c.info, c.email].filter(Boolean).join(' · '); if (cl) h += '<div class="muted">Kontakt: ' + esc(cl) + '</div>'; }
+    }
+    return h + '</div>';
+  }
+  function bpGroups(items, ds, detail) {
+    var g = {}, order = [];
+    items.forEach(function (it) { var k = it.employee_id || '_'; if (!g[k]) { g[k] = []; order.push(k); } g[k].push(it); });
+    order.sort(function (a, b) { return a === '_' ? -1 : b === '_' ? 1 : empName(a).localeCompare(empName(b), 'de'); });
+    return order.map(function (k) {
+      var lv = k !== '_' && onLeave(k, ds) ? ' <span class="pill warn">Urlaub</span>' : '';
+      return '<div class="bpg">' + (k === '_' ? 'Nicht besetzt' : esc(empName(k) || 'Unbekannt')) + ' <span class="muted">' + g[k].length + ' Objekte</span>' + lv + '</div>' +
+        g[k].map(function (it) { return bpRow(it, ds, detail); }).join('');
+    }).join('');
+  }
+  function bpHead() {
+    var b = S.bp;
+    function btn(v, t) { return '<button class="btn small' + (b.v === v ? '' : ' ghost') + '" data-act="bpview" data-v="' + v + '">' + t + '</button>'; }
+    return '<h3 style="font-size:1.15rem;margin-top:22px">Besetzungsplan</h3><div class="actions">' + btn('monat', 'Monat') + btn('woche', 'Woche') + btn('tag', 'Tag') + btn('zuteilung', 'Zuteilung') + '</div>';
+  }
+  function bpNav(label) {
+    return '<div class="row" style="margin-top:14px;align-items:center"><button class="btn small ghost" data-act="bpprev">‹</button><b style="text-align:center">' + label + '</b><button class="btn small ghost" data-act="bpnext">›</button></div>' +
+      '<div class="actions" style="justify-content:center;margin-top:6px"><button class="link" data-act="bptoday">Heute</button></div>';
+  }
+  function viewBesetzung() {
+    var b = S.bp, h = bpHead();
+    if (S.d.bpErr) {
+      return h + '<div class="empty" style="margin-top:12px">' + (/plan_items|site_contacts|relation|schema cache|does not exist/i.test(S.d.bpErr) ? 'Bitte zuerst den SQL-Teil in Supabase ausführen (Tabellen für den Besetzungsplan).' : esc(S.d.bpErr)) + '</div>';
+    }
+    if (b.v === 'zuteilung') return h + bpZuteilung();
+    if (!(S.d.bp || []).length) return h + '<div class="empty" style="margin-top:12px">Noch kein Stammplan. Gehe auf „Zuteilung“ und importiere deine Liste oder lege Einträge an.</div><div class="actions"><button class="btn small" data-act="bpview" data-v="zuteilung">Zur Zuteilung</button></div>';
+    if (b.v === 'monat') {
+      var y = +b.month.slice(0, 4), m = +b.month.slice(5) - 1, r = bpRange(), today = isoDate(new Date());
+      var label = new Date(y, m, 1, 12).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+      h += bpNav(label) + '<div class="mgrid">' + WDN.map(function (n) { return '<div class="mhead">' + n + '</div>'; }).join('');
+      for (var d = new Date(r[0] + 'T12:00:00'); isoDate(d) <= r[1]; d = addDays(d, 1)) {
+        var ds = isoDate(d), its = bpDay(ds), out = ds.slice(0, 7) !== b.month, cls = '';
+        var bad = its.filter(function (it) { return bpProblem(it, ds) === 'bad'; }).length, warn = its.filter(function (it) { return bpProblem(it, ds) === 'warn'; }).length;
+        h += '<button class="mcell' + (out ? ' out' : '') + (ds === today ? ' today' : '') + '" data-act="bpday" data-d="' + ds + '"><b>' + d.getDate() + '</b>' +
+          (its.length ? '<small>' + its.length + '</small><span class="dot ' + (bad ? 'bad' : warn ? 'warn' : 'ok') + '"></span>' : '<small>&nbsp;</small>') + '</button>';
+      }
+      return h + '</div><p class="muted" style="margin-top:10px"><span class="dot ok" style="display:inline-block;width:8px;height:8px;border-radius:50%"></span> alles besetzt &nbsp; <span class="dot warn" style="display:inline-block;width:8px;height:8px;border-radius:50%"></span> Urlaub oder Ruhetag &nbsp; <span class="dot bad" style="display:inline-block;width:8px;height:8px;border-radius:50%"></span> nicht besetzt. Tippe auf einen Tag.</p>';
+    }
+    if (b.v === 'tag') {
+      var its2 = bpDay(b.day);
+      h += bpNav(new Date(b.day + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + ' · KW ' + isoWeek(b.day));
+      h += '<div class="card" style="margin-top:10px">' + (its2.length ? bpGroups(its2, b.day, true) : '<div class="muted">An diesem Tag ist nichts geplant.</div>') + '</div>';
+      if (its2.length) h += '<button class="btn full" data-act="bpgen" data-scope="tag">Einsätze für diesen Tag anlegen</button><p class="muted">Die App legt die Einsätze mit Checkliste für die zugeteilten Mitarbeiter an. Schon vorhandene Einsätze werden nicht doppelt angelegt.</p>';
+      return h;
+    }
+    h += bpNav('KW ' + isoWeek(b.week) + ' · ' + deDate(b.week).slice(0, 6) + ' – ' + deDate(weekEnd(b.week)));
+    var any = 0;
+    for (var i = 0; i < 7; i++) {
+      var dd = isoDate(addDays(new Date(b.week + 'T12:00:00'), i)), it3 = bpDay(dd);
+      if (!it3.length && i > 4) continue;
+      any += it3.length;
+      var nb = it3.filter(function (it) { return !it.employee_id; }).length;
+      h += '<div class="card" style="margin-top:10px"><div class="row" style="align-items:center"><div><b>' + WDL[i] + ', ' + deDate(dd).slice(0, 6) + '</b><div class="muted">' + it3.length + ' Objekte' + (nb ? ' · <span style="color:var(--bad)">' + nb + ' nicht besetzt</span>' : '') + '</div></div>' +
+        '<button class="btn small ghost" data-act="bpday" data-d="' + dd + '">Tag öffnen</button></div>' +
+        (it3.length ? bpGroups(it3, dd, false) : '') + '</div>';
+    }
+    if (any) h += '<button class="btn full" data-act="bpgen" data-scope="woche">Einsätze für diese Woche anlegen</button><p class="muted">Die Einsätze erscheinen dann bei deinen Mitarbeitern unter „Heute“ und „Woche“, mit Checkliste. Schon vorhandene Einsätze, Urlaubstage und Ruhetage werden übersprungen.</p>';
+    return h;
+  }
+  function bpEmpSelect(attrs, cur, blank) {
+    return '<select ' + attrs + '><option value="">' + (blank || '— niemand —') + '</option>' + bpStaff().map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === cur ? ' selected' : '') + '>' + esc(p.name || 'Ohne Namen') + '</option>'; }).join('') + '</select>';
+  }
+  function bpZuteilung() {
+    var b = S.bp, h = '', list = S.d.bp || [];
+    if (b.imp) {
+      var im = b.imp;
+      h += '<div class="card" style="margin-top:12px"><b>Import prüfen</b><div class="muted" style="margin-top:4px">' + im.objects + ' Objekte (' + im.newSites + ' neu, ' + (im.objects - im.newSites) + ' schon vorhanden), ' + im.newItems + ' neue Plan-Einträge' + (im.dupItems ? ' (' + im.dupItems + ' schon vorhanden, werden übersprungen)' : '') + ', ' + im.newContacts + ' Kontakte.</div>' +
+        '<div class="actions"><button class="btn small" data-act="bpimport">Jetzt importieren</button><button class="btn small ghost" data-act="bpimpcancel">Abbrechen</button></div></div>';
+    }
+    if (b.form) h += bpForm();
+    else h += '<div class="actions" style="margin-top:12px"><button class="btn small" data-act="bpnew">Neuer Eintrag</button></div>';
+    if (!b.imp) h += '<div class="card"><b>Liste importieren</b><div class="muted" style="margin:4px 0 8px">Wähle die Datei „Stammplan.json“. Sie bleibt privat und liegt nicht bei GitHub.</div><input type="file" id="bp-file" accept=".json,.txt,application/json,text/plain"></div>';
+    if (!list.length) return h + '<div class="empty">Noch keine Einträge.</div>' + bpRules();
+    var staff = bpStaff();
+    h += '<div class="card"><b>Ganzen Tag zuteilen</b><div class="muted" style="margin:2px 0 8px">Alle Objekte eines Wochentags auf einmal einem Mitarbeiter geben.</div>';
+    for (var w = 0; w < 5; w++) {
+      var n = list.filter(function (it) { return it.weekday === w; }).length;
+      h += '<div class="row" style="align-items:center;margin-top:6px"><span style="min-width:96px">' + WDL[w] + ' <span class="muted">(' + n + ')</span></span>' + bpEmpSelect('id="bpb-' + w + '" style="flex:1"', '', 'Mitarbeiter wählen') + '<button class="btn small" data-act="bpbulk" data-wd="' + w + '">Zuteilen</button></div>';
+    }
+    h += '</div>';
+    if (!staff.length) h += '<div class="empty">Es gibt noch keine Mitarbeiter. Lege unter Supabase → Authentication einen Zugang an.</div>';
+    for (var d = 0; d <= 7; d++) {
+      var its = list.filter(function (it) { return d === 7 ? (it.weekday === null || it.weekday === undefined) : it.weekday === d; });
+      if (!its.length) continue;
+      h += '<h3 style="font-size:1.05rem;margin-top:16px">' + (d === 7 ? 'Ohne festen Tag' : WDL[d]) + ' <span class="muted">' + its.length + '</span></h3>';
+      its.forEach(function (it) {
+        var id = esc(it.id), c = (S.d.bpc || {})[it.site_id];
+        h += '<div class="card sitem" data-s="' + esc(bpName(it) + ' ' + (it.tasks || '') + ' ' + (c ? [c.client, c.contact].join(' ') : '')) + '"><div class="row"><div><b>' + esc(bpName(it)) + '</b>' + (it.week_mode !== 'jede' ? ' <span class="pill">' + (it.week_mode === 'gerade' ? 'gerade KW' : 'ungerade KW') + '</span>' : '') + '</div></div>';
+        if (it.tasks) h += '<div class="muted">' + esc(it.tasks) + '</div>';
+        bpExtras(it).forEach(function (x) { h += '<div class="muted">' + esc(x) + '</div>'; });
+        if (it.remark) h += '<div class="muted">Hinweis: ' + esc(it.remark) + '</div>';
+        if (c) { var cl = [c.client, c.contact, c.info, c.email].filter(Boolean).join(' · '); if (cl) h += '<div class="muted">Kontakt: ' + esc(cl) + '</div>'; }
+        h += '<div class="row" style="align-items:center;margin-top:8px"><span class="muted">Mitarbeiter</span>' + bpEmpSelect('data-bpemp="' + id + '" style="flex:1;max-width:240px"', it.employee_id) + '</div>' +
+          '<div class="actions"><button class="btn small ghost" data-act="bpedit" data-id="' + id + '">Bearbeiten</button>' +
+          (b.confirm === it.id ? '<button class="btn small danger" data-act="bpdel" data-id="' + id + '">Wirklich löschen</button><button class="btn small ghost" data-act="bpdelno">Abbrechen</button>' : '<button class="btn small ghost" data-act="bpdelask" data-id="' + id + '">Löschen</button>') + '</div></div>';
+      });
+    }
+    if (list.length > 1) h = h.replace('<h3 style="font-size:1.05rem;margin-top:16px">', searchBox('bp', 'Objekt, Aufgabe oder Kontakt suchen') + '<h3 style="font-size:1.05rem;margin-top:16px">');
+    return h + bpRules();
+  }
+  function bpRules() {
+    return '<div class="card" style="margin-top:16px"><b>Wichtige Regeln</b><ul style="margin:6px 0 0;padding-left:18px">' + RULES.map(function (r) { return '<li class="muted">' + esc(r) + '</li>'; }).join('') + '</ul></div>';
+  }
+  function bpForm() {
+    var f = S.bp.form, sites = S.d.sites || [];
+    function inp(id, label, val) { return '<label class="f" for="' + id + '">' + label + '</label><input type="text" id="' + id + '" value="' + esc(val || '') + '">'; }
+    return '<div class="card" style="margin-top:12px"><b>' + (f.id ? 'Eintrag bearbeiten' : 'Neuer Eintrag') + '</b>' +
+      '<label class="f" for="bf-site">Objekt</label><select id="bf-site">' + sites.map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === f.site_id ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select>' +
+      '<label class="f" for="bf-wd">Wochentag</label><select id="bf-wd">' + WDL.map(function (n, i) { return '<option value="' + i + '"' + (f.weekday === i ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '<option value=""' + (f.weekday === null ? ' selected' : '') + '>Kein fester Tag</option></select>' +
+      '<label class="f" for="bf-mode">Rhythmus</label><select id="bf-mode">' + Object.keys(MODES).map(function (k) { return '<option value="' + k + '"' + (f.week_mode === k ? ' selected' : '') + '>' + MODES[k] + '</option>'; }).join('') + '</select>' +
+      '<label class="f" for="bf-emp">Mitarbeiter</label>' + bpEmpSelect('id="bf-emp"', f.employee_id) +
+      '<label class="f" for="bf-tasks">Aufgaben bei jedem Besuch (mit Komma trennen)</label><textarea id="bf-tasks" rows="3">' + esc(f.tasks || '') + '</textarea>' +
+      inp('bf-bi', 'Alle 2 Wochen', f.biweekly) + inp('bf-mo', 'Monatlich', f.monthly) + inp('bf-qu', 'Quartal', f.quarterly) + inp('bf-hy', 'Halbjahr', f.halfyearly) + inp('bf-ye', 'Jährlich', f.yearly) +
+      inp('bf-rem', 'Hinweis nur für dich', f.remark) +
+      '<div class="actions"><button class="btn small" data-act="bpsave">Speichern</button><button class="btn small ghost" data-act="bpcancel">Abbrechen</button></div></div>';
+  }
+  function bpSave() {
+    var f = S.bp.form; if (!f || S.busy) return;
+    var wd = $('bf-wd').value;
+    var body = { site_id: $('bf-site').value, weekday: wd === '' ? null : +wd, week_mode: $('bf-mode').value, employee_id: $('bf-emp').value || null,
+      tasks: $('bf-tasks').value.trim() || null, biweekly: $('bf-bi').value.trim() || null, monthly: $('bf-mo').value.trim() || null, quarterly: $('bf-qu').value.trim() || null,
+      halfyearly: $('bf-hy').value.trim() || null, yearly: $('bf-ye').value.trim() || null, remark: $('bf-rem').value.trim() || null };
+    if (!body.site_id) { toast('Bitte ein Objekt wählen. Lege es sonst unter Mehr → Objekte an.', true); return; }
+    S.busy = true;
+    api(f.id ? 'PATCH' : 'POST', f.id ? 'plan_items?id=eq.' + f.id : 'plan_items', body).then(function () {
+      S.busy = false; S.bp.form = null; toast('Gespeichert.'); loadView();
+    }).catch(function (e) { S.busy = false; toast(e.message, true); });
+  }
+  function bpNotes(it) {
+    var o = [];
+    if (it.biweekly) o.push('Alle 2 Wochen: ' + it.biweekly);
+    if (it.monthly) o.push('Monatlich: ' + it.monthly);
+    if (it.quarterly) o.push('Quartal: ' + it.quarterly);
+    if (it.halfyearly) o.push('Halbjahr: ' + it.halfyearly);
+    if (it.yearly) o.push('Jährlich: ' + it.yearly);
+    return o.join(' · ') || null;
+  }
+  function bpTasks(it) { return String(it.tasks || '').split(/[,\/]/).map(function (x) { return x.trim(); }).filter(Boolean); }
+  function bpGenerate(scope) {
+    if (S.busy) return;
+    var dates = [];
+    if (scope === 'tag') dates = [S.bp.day];
+    else for (var i = 0; i < 7; i++) dates.push(isoDate(addDays(new Date(S.bp.week + 'T12:00:00'), i)));
+    var todo = [], seen = {}, sk = { noemp: 0, exists: 0, leave: 0, off: 0 };
+    dates.forEach(function (ds) {
+      bpDay(ds).forEach(function (it) {
+        var key = it.site_id + '|' + ds;
+        if (!it.employee_id) { sk.noemp++; return; }
+        if (hasJob(it, ds) || seen[key]) { sk.exists++; return; }
+        if (onLeave(it.employee_id, ds)) { sk.leave++; return; }
+        if (offDay(it.employee_id, ds)) { sk.off++; return; }
+        seen[key] = 1; todo.push({ it: it, ds: ds });
+      });
+    });
+    var info = function () {
+      var o = [];
+      if (sk.exists) o.push(sk.exists + ' schon vorhanden');
+      if (sk.noemp) o.push(sk.noemp + ' ohne Mitarbeiter');
+      if (sk.leave) o.push(sk.leave + ' wegen Urlaub');
+      if (sk.off) o.push(sk.off + ' an freien Tagen');
+      return o.length ? ' Übersprungen: ' + o.join(', ') + '.' : '';
+    };
+    if (!todo.length) { toast('Nichts anzulegen.' + info(), true); return; }
+    S.busy = true;
+    api('POST', 'jobs', todo.map(function (t) { return { site_id: t.it.site_id, job_date: t.ds, employee_id: t.it.employee_id, notes: bpNotes(t.it) }; })).then(function (rows) {
+      var idOf = {}; rows.forEach(function (r) { idOf[r.site_id + '|' + r.job_date] = r.id; });
+      var list = [];
+      todo.forEach(function (t) { var jid = idOf[t.it.site_id + '|' + t.ds]; if (jid) bpTasks(t.it).forEach(function (lbl, i) { list.push({ job_id: jid, label: lbl, sort: i }); }); });
+      return list.length ? api('POST', 'job_tasks', list) : null;
+    }).then(function () {
+      S.busy = false; toast(todo.length + ' Einsätze angelegt.' + info()); loadView();
+    }).catch(function (e) { S.busy = false; toast(e.message, true); });
+  }
+  function normName(x) { return String(x || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+  function bpReadFile(file) {
+    if (!file) return;
+    var rd = new FileReader();
+    rd.onload = function () {
+      var data;
+      try { data = JSON.parse(rd.result); } catch (e) { toast('Die Datei ist keine gültige Stammplan-Datei.', true); return; }
+      if (!data || !Array.isArray(data.items)) { toast('Die Datei ist keine gültige Stammplan-Datei.', true); return; }
+      api('GET', 'sites?select=*').then(function (sites) {
+        var have = {}; sites.forEach(function (x) { have[normName(x.name)] = x.id; });
+        var names = {}; data.items.forEach(function (it) { names[normName(it.site)] = it.site; });
+        var uniq = Object.keys(names), nn = uniq.filter(function (k) { return !have[k]; }).length;
+        var ex = {}; (S.d.bp || []).forEach(function (it) { ex[it.site_id + '|' + it.weekday + '|' + it.week_mode + '|' + (it.tasks || '')] = 1; });
+        var dup = data.items.filter(function (it) { var sid = have[normName(it.site)]; return sid && ex[sid + '|' + it.weekday + '|' + it.week_mode + '|' + (it.tasks || '')]; }).length;
+        var haveC = S.d.bpc || {}, nc = (data.contacts || []).filter(function (c) { var sid = have[normName(c.site)]; return !sid || !haveC[sid]; }).length;
+        S.bp.imp = { data: data, objects: uniq.length, newSites: nn, newItems: data.items.length - dup, dupItems: dup, newContacts: nc };
+        rerender();
+      }).catch(function (e) { toast(e.message, true); });
+    };
+    rd.readAsText(file, 'utf-8');
+  }
+  function bpImport() {
+    var im = S.bp.imp; if (!im || S.busy) return;
+    S.busy = true;
+    var data = im.data, have = {};
+    function chunks(a, n) { var o = []; for (var i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; }
+    api('GET', 'sites?select=*').then(function (sites) {
+      sites.forEach(function (x) { have[normName(x.name)] = x.id; });
+      var seen = {}, add = [];
+      data.items.forEach(function (it) { var k = normName(it.site); if (!have[k] && !seen[k]) { seen[k] = 1; add.push({ name: String(it.site).trim(), address: null, notes: null }); } });
+      return add.length ? api('POST', 'sites', add).then(function (rows) { rows.forEach(function (x) { have[normName(x.name)] = x.id; }); }) : null;
+    }).then(function () {
+      var ex = {}; (S.d.bp || []).forEach(function (it) { ex[it.site_id + '|' + it.weekday + '|' + it.week_mode + '|' + (it.tasks || '')] = 1; });
+      var rows = [];
+      data.items.forEach(function (it) {
+        var sid = have[normName(it.site)]; if (!sid) return;
+        var k = sid + '|' + it.weekday + '|' + it.week_mode + '|' + (it.tasks || '');
+        if (ex[k]) return; ex[k] = 1;
+        rows.push({ site_id: sid, weekday: it.weekday === undefined ? null : it.weekday, week_mode: it.week_mode || 'jede', tasks: it.tasks || null, biweekly: it.biweekly || null, monthly: it.monthly || null,
+          quarterly: it.quarterly || null, halfyearly: it.halfyearly || null, yearly: it.yearly || null, remark: it.remark || null });
+      });
+      return chunks(rows, 100).reduce(function (p, c) { return p.then(function () { return api('POST', 'plan_items', c); }); }, Promise.resolve());
+    }).then(function () {
+      var haveC = S.d.bpc || {}, rows = [], seen = {};
+      (data.contacts || []).forEach(function (c) {
+        var sid = have[normName(c.site)]; if (!sid || haveC[sid] || seen[sid]) return; seen[sid] = 1;
+        rows.push({ site_id: sid, client: c.client || null, contact: c.contact || null, info: c.info || null, email: c.email || null, invoice_email: c.invoice_email || null });
+      });
+      return rows.length ? api('POST', 'site_contacts', rows) : null;
+    }).then(function () {
+      S.busy = false; S.bp.imp = null; toast('Import fertig.'); loadView();
+    }).catch(function (e) { S.busy = false; toast(e.message, true); });
+  }
+
   /* ---------- Rechnungen ---------- */
   function loadRechnungen() { return api('GET', 'invoices?select=*&order=number.desc').then(function (r) { S.d.invoices = r; }); }
   function nextInvoiceNo() {
@@ -1611,6 +1931,32 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (a === 'qdelask') { S.confirmQ = id; rerender(); return; }
     if (a === 'qdelno') { S.confirmQ = null; rerender(); return; }
     if (a === 'qdel') { api('DELETE', 'quotes?id=eq.' + id).then(function () { S.confirmQ = null; toast('Angebot gelöscht.'); loadView(); }).catch(function (e) { toast(e.message, true); }); return; }
+    if (a === 'bpview') { S.bp.v = b.getAttribute('data-v'); S.bp.form = null; S.bp.confirm = null; loadView(); return; }
+    if (a === 'bpday') { S.bp.day = b.getAttribute('data-d'); S.bp.v = 'tag'; loadView(); return; }
+    if (a === 'bpprev' || a === 'bpnext') {
+      var sg = a === 'bpnext' ? 1 : -1;
+      if (S.bp.v === 'woche') S.bp.week = isoDate(addDays(new Date(S.bp.week + 'T12:00:00'), 7 * sg));
+      else if (S.bp.v === 'tag') S.bp.day = isoDate(addDays(new Date(S.bp.day + 'T12:00:00'), sg));
+      else { var mm = new Date(+S.bp.month.slice(0, 4), +S.bp.month.slice(5) - 1 + sg, 1, 12); S.bp.month = monthKey(mm); }
+      loadView(); return;
+    }
+    if (a === 'bptoday') { var n0 = new Date(); S.bp.day = isoDate(n0); S.bp.week = isoDate(mondayOf(n0)); S.bp.month = monthKey(n0); loadView(); return; }
+    if (a === 'bpgen') { bpGenerate(b.getAttribute('data-scope')); return; }
+    if (a === 'bpnew') { S.bp.form = { id: null, site_id: ((S.d.sites || [])[0] || {}).id || '', weekday: 0, week_mode: 'jede', employee_id: '' }; rerender(); return; }
+    if (a === 'bpedit') { var pi = (S.d.bp || []).filter(function (x) { return x.id === id; })[0]; if (pi) { S.bp.form = JSON.parse(JSON.stringify(pi)); rerender(); window.scrollTo(0, 0); } return; }
+    if (a === 'bpcancel') { S.bp.form = null; rerender(); return; }
+    if (a === 'bpsave') { bpSave(); return; }
+    if (a === 'bpdelask') { S.bp.confirm = id; rerender(); return; }
+    if (a === 'bpdelno') { S.bp.confirm = null; rerender(); return; }
+    if (a === 'bpdel') { api('DELETE', 'plan_items?id=eq.' + id).then(function () { S.bp.confirm = null; toast('Eintrag gelöscht.'); loadView(); }).catch(function (e) { toast(e.message, true); }); return; }
+    if (a === 'bpbulk') {
+      var wdn = +b.getAttribute('data-wd'), ev = $('bpb-' + wdn).value;
+      if (!ev) { toast('Bitte zuerst einen Mitarbeiter wählen.', true); return; }
+      api('PATCH', 'plan_items?weekday=eq.' + wdn, { employee_id: ev }).then(function () { toast(WDL[wdn] + ' ist zugeteilt.'); loadView(); }).catch(function (e) { toast(e.message, true); });
+      return;
+    }
+    if (a === 'bpimport') { bpImport(); return; }
+    if (a === 'bpimpcancel') { S.bp.imp = null; rerender(); return; }
     if (a === 'qinv') {
       var qs = (S.d.quotes || []).filter(function (x) { return x.id === id; })[0]; if (!qs) return;
       loadRechnungen().then(function () {
@@ -1672,6 +2018,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (t.getAttribute && t.getAttribute('data-todo')) {
       var tid = t.getAttribute('data-todo'), dn = t.checked;
       api('PATCH', 'todos?id=eq.' + tid, { done: dn, done_at: dn ? new Date().toISOString() : null }).then(function () { loadView(); }).catch(function (e) { t.checked = !dn; toast(e.message, true); });
+      return;
+    }
+    if (t.id === 'bp-file') { bpReadFile(t.files && t.files[0]); t.value = ''; return; }
+    if (t.getAttribute && t.getAttribute('data-bpemp')) {
+      var pid = t.getAttribute('data-bpemp'), nv = t.value || null;
+      api('PATCH', 'plan_items?id=eq.' + pid, { employee_id: nv }).then(function () {
+        (S.d.bp || []).forEach(function (x) { if (x.id === pid) x.employee_id = nv; }); toast(nv ? 'Zugeteilt.' : 'Zuteilung entfernt.');
+      }).catch(function (e) { toast(e.message, true); });
       return;
     }
     if (t.id === 'ph-file') { uploadFiles(t.files); t.value = ''; return; }
