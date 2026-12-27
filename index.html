@@ -162,6 +162,23 @@ input.srch{width:100%;font:16px var(--font);padding:11px 12px;border:1px solid v
 .bpr{padding:8px 0;border-top:1px solid var(--line)}
 .bpr:first-child{border-top:0}
 .bpg{font-weight:700;margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.rwrap{overflow:auto;max-height:72vh;border:1px solid var(--line);border-radius:12px;background:var(--surface);margin-top:10px;-webkit-overflow-scrolling:touch}
+.rt{border-collapse:separate;border-spacing:0;font-size:.74rem}
+.rt .sl .muted{font-size:.7rem}
+@media (min-width:800px){.rwrap{width:min(96vw,1500px);margin-left:50%;transform:translateX(-50%)}}
+.rt th,.rt td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:0;text-align:center;min-width:36px;height:36px;color:var(--ink);font-weight:400}
+.rt thead th{position:sticky;top:0;background:var(--surface);z-index:3;height:40px;line-height:1.2}
+.rt .sl{position:sticky;left:0;z-index:2;background:var(--surface);min-width:150px;max-width:150px;text-align:left;padding:4px 8px;white-space:normal;line-height:1.25}
+.rt thead .sl{z-index:4}
+.rt .we{background:var(--bg)} .rt .hol{background:var(--warn-bg)} .rt thead .tod{background:var(--blue);color:#fff} .rt thead .tod *{color:#fff}
+.rt .gh td{background:var(--tint);font-weight:700;text-align:left;padding:3px 8px;height:auto}
+.rt .gh .sl{background:var(--tint)}
+.rt .cb{all:unset;cursor:pointer;display:flex;align-items:center;justify-content:center;width:100%;height:36px;gap:2px}
+.chip{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:22px;border-radius:7px;color:#fff;font-weight:700;font-size:.7rem;padding:0 3px}
+.chip.ers{outline:2px dashed var(--ink);outline-offset:1px}
+.cmark{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:22px;border-radius:7px;font-weight:700;font-size:.7rem;padding:0 3px;background:var(--bg);color:var(--muted)}
+.cmark.u{background:var(--warn-bg);color:var(--warn)} .cmark.x{background:var(--bad-bg);color:var(--bad)} .cmark.f{background:var(--warn-bg);color:var(--warn)}
+.rt .ok{color:var(--good);font-size:.6rem}
 .wdays{display:flex;gap:6px;flex-wrap:wrap}
 .wd{position:relative;display:inline-flex}
 .wd input{position:absolute;opacity:0;pointer-events:none}
@@ -335,7 +352,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   }
 
   /* ---------- Zustand ---------- */
-  var S = { profile: null, tab: 'heute', sub: null, d: {}, showJobForm: false, confirmDel: null, editEntry: null, month: monthKey(new Date()), busy: false, week: isoDate(mondayOf(new Date())), planView: 'woche', editSite: null, confirmSite: null, confirmLeave: null, q: null, confirmQ: null, insp: null, confirmI: null, confirmP: null, quoteNotes: null, warnOk: false, calMonth: monthKey(new Date()), calDay: isoDate(new Date()), kv: 'kal', evForm: null, todoForm: false, showDone: false, confirmEv: null, inv: null, confirmInv: null, bp: { v: 'woche', day: isoDate(new Date()), week: isoDate(mondayOf(new Date())), month: monthKey(new Date()), form: null, confirm: null, imp: null } };
+  var S = { profile: null, tab: 'heute', sub: null, d: {}, showJobForm: false, confirmDel: null, editEntry: null, month: monthKey(new Date()), busy: false, week: isoDate(mondayOf(new Date())), planView: 'woche', editSite: null, confirmSite: null, confirmLeave: null, q: null, confirmQ: null, insp: null, confirmI: null, confirmP: null, quoteNotes: null, warnOk: false, calMonth: monthKey(new Date()), calDay: isoDate(new Date()), kv: 'kal', evForm: null, todoForm: false, showDone: false, confirmEv: null, inv: null, confirmInv: null, bp: { v: 'uebersicht', rs: 'monat', cell: null, day: isoDate(new Date()), week: isoDate(mondayOf(new Date())), month: monthKey(new Date()), form: null, confirm: null, imp: null } };
   function isChef() { return !!S.profile && S.profile.role === 'chef'; }
   function tabsFor() {
     return isChef()
@@ -1330,7 +1347,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     'Auf Rechnungen für Februar, Mai, August und November achten: Vordächer, Keller und Fenster werden extra berechnet.'];
   function bpRange() {
     var b = S.bp;
-    if (b.v === 'monat') {
+    if (b.v === 'monat' || (b.v === 'uebersicht' && b.rs === 'monat')) {
       var y = +b.month.slice(0, 4), m = +b.month.slice(5) - 1;
       return [isoDate(mondayOf(new Date(y, m, 1, 12))), isoDate(addDays(mondayOf(new Date(y, m + 1, 0, 12)), 6))];
     }
@@ -1339,15 +1356,17 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   }
   function loadBesetzung() {
     var r = bpRange();
-    S.d.bpErr = null;
+    S.d.bpErr = null; S.d.bpoErr = false;
     return Promise.all([
       api('GET', 'plan_items?select=*,sites(name)'),
       api('GET', 'site_contacts?select=*'),
       api('GET', 'profiles?select=*&order=name.asc'),
       api('GET', 'sites?select=*&order=name.asc'),
-      api('GET', 'leave_requests?select=employee_id,from_date,to_date&status=eq.genehmigt&from_date=lte.' + r[1] + '&to_date=gte.' + r[0]),
-      api('GET', 'jobs?select=id,site_id,job_date,employee_id&job_date=gte.' + r[0] + '&job_date=lte.' + r[1])
+      api('GET', 'leave_requests?select=employee_id,from_date,to_date,status&status=in.(genehmigt,beantragt)&from_date=lte.' + r[1] + '&to_date=gte.' + r[0]),
+      api('GET', 'jobs?select=id,site_id,job_date,employee_id&job_date=gte.' + r[0] + '&job_date=lte.' + r[1]),
+      api('GET', 'plan_overrides?select=*&day=gte.' + r[0] + '&day=lte.' + r[1]).catch(function () { S.d.bpoErr = true; return []; })
     ]).then(function (x) {
+      S.d.bpo = x[6];
       S.d.bp = x[0].sort(function (a, b) { return bpName(a).localeCompare(bpName(b), 'de'); });
       S.d.bpc = {}; x[1].forEach(function (c) { S.d.bpc[c.site_id] = c; });
       S.d.staff = x[2]; S.d.sites = x[3]; S.d.bpleave = x[4]; S.d.bpjobs = x[5];
@@ -1362,17 +1381,44 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (it.week_mode === 'ungerade') return isoWeek(ds) % 2 === 1;
     return true;
   }
-  function bpDay(ds) { return (S.d.bp || []).filter(function (it) { return bpActive(it, ds); }); }
-  function onLeave(emp, ds) { return (S.d.bpleave || []).some(function (l) { return l.employee_id === emp && l.from_date <= ds && l.to_date >= ds; }); }
+  function easterDate(y) {
+    var a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3),
+      h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451),
+      mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1;
+    return new Date(y, mo - 1, da, 12);
+  }
+  var HOL = {};
+  function holiday(ds) {
+    var y = +ds.slice(0, 4);
+    if (!HOL[y]) {
+      var e = easterDate(y), o = {};
+      o[y + '-01-01'] = 'Neujahr'; o[isoDate(addDays(e, -2))] = 'Karfreitag'; o[isoDate(addDays(e, 1))] = 'Ostermontag'; o[y + '-05-01'] = 'Tag der Arbeit';
+      o[isoDate(addDays(e, 39))] = 'Christi Himmelfahrt'; o[isoDate(addDays(e, 50))] = 'Pfingstmontag'; o[isoDate(addDays(e, 60))] = 'Fronleichnam';
+      o[y + '-10-03'] = 'Tag der Deutschen Einheit'; o[y + '-11-01'] = 'Allerheiligen'; o[y + '-12-25'] = '1. Weihnachtstag'; o[y + '-12-26'] = '2. Weihnachtstag';
+      HOL[y] = o;
+    }
+    return HOL[y][ds] || '';
+  }
+  function bpOv(it, ds) { var l = (S.d.bpo || []).filter(function (o) { return o.plan_item_id === it.id && o.day === ds; }); return l[0] || null; }
+  function bpEmp(it, ds) {
+    var o = bpOv(it, ds);
+    if (o) return o.kind === 'ersatz' ? (o.employee_id || null) : null;
+    return it.employee_id || null;
+  }
+  function bpDay(ds) { return (S.d.bp || []).filter(function (it) { if (!bpActive(it, ds)) return false; var o = bpOv(it, ds); return !(o && o.kind === 'ausfall'); }); }
+  function onLeave(emp, ds) { return (S.d.bpleave || []).some(function (l) { return l.status !== 'beantragt' && l.employee_id === emp && l.from_date <= ds && l.to_date >= ds; }); }
+  function leaveAsked(emp, ds) { return (S.d.bpleave || []).some(function (l) { return l.status === 'beantragt' && l.employee_id === emp && l.from_date <= ds && l.to_date >= ds; }); }
   function hasJob(it, ds) { return (S.d.bpjobs || []).some(function (j) { return j.site_id === it.site_id && j.job_date === ds; }); }
   function offDay(emp, ds) { var p = (S.d.staff || []).filter(function (x) { return x.id === emp; })[0]; return !!p && workDays(p).indexOf(wdOf(ds)) < 0; }
-  function bpProblem(it, ds) { return !it.employee_id ? 'bad' : (onLeave(it.employee_id, ds) || offDay(it.employee_id, ds)) ? 'warn' : ''; }
+  function bpProblem(it, ds) { var e = bpEmp(it, ds); return !e ? 'bad' : (onLeave(e, ds) || offDay(e, ds)) ? 'warn' : ''; }
   function bpFlags(it, ds) {
-    var f = [];
-    if (!it.employee_id) f.push('<span class="pill bad">nicht besetzt</span>');
+    var f = [], e = bpEmp(it, ds), o = bpOv(it, ds);
+    if (holiday(ds)) f.push('<span class="pill warn">Feiertag</span>');
+    if (o && o.kind === 'ersatz') f.push('<span class="pill">Ersatz</span>');
+    if (!e) f.push('<span class="pill bad">nicht besetzt</span>');
     else {
-      if (onLeave(it.employee_id, ds)) f.push('<span class="pill warn">Urlaub</span>');
-      else if (offDay(it.employee_id, ds)) f.push('<span class="pill warn">arbeitet nicht</span>');
+      if (onLeave(e, ds)) f.push('<span class="pill warn">Urlaub</span>');
+      else if (offDay(e, ds)) f.push('<span class="pill warn">arbeitet nicht</span>');
     }
     if (hasJob(it, ds)) f.push('<span class="pill ok">eingeplant</span>');
     return f.join(' ');
@@ -1399,7 +1445,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   }
   function bpGroups(items, ds, detail) {
     var g = {}, order = [];
-    items.forEach(function (it) { var k = it.employee_id || '_'; if (!g[k]) { g[k] = []; order.push(k); } g[k].push(it); });
+    items.forEach(function (it) { var k = bpEmp(it, ds) || '_'; if (!g[k]) { g[k] = []; order.push(k); } g[k].push(it); });
     order.sort(function (a, b) { return a === '_' ? -1 : b === '_' ? 1 : empName(a).localeCompare(empName(b), 'de'); });
     return order.map(function (k) {
       var lv = k !== '_' && onLeave(k, ds) ? ' <span class="pill warn">Urlaub</span>' : '';
@@ -1410,7 +1456,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   function bpHead() {
     var b = S.bp;
     function btn(v, t) { return '<button class="btn small' + (b.v === v ? '' : ' ghost') + '" data-act="bpview" data-v="' + v + '">' + t + '</button>'; }
-    return '<h3 style="font-size:1.15rem;margin-top:22px">Besetzungsplan</h3><div class="actions">' + btn('monat', 'Monat') + btn('woche', 'Woche') + btn('tag', 'Tag') + btn('zuteilung', 'Zuteilung') + '</div>';
+    return '<h3 style="font-size:1.15rem;margin-top:22px">Besetzungsplan</h3><div class="actions">' + btn('uebersicht', 'Übersicht') + btn('monat', 'Monat') + btn('woche', 'Woche') + btn('tag', 'Tag') + btn('zuteilung', 'Zuteilung') + '</div>';
   }
   function bpNav(label) {
     return '<div class="row" style="margin-top:14px;align-items:center"><button class="btn small ghost" data-act="bpprev">‹</button><b style="text-align:center">' + label + '</b><button class="btn small ghost" data-act="bpnext">›</button></div>' +
@@ -1422,6 +1468,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       return h + '<div class="empty" style="margin-top:12px">' + (/plan_items|site_contacts|relation|schema cache|does not exist/i.test(S.d.bpErr) ? 'Bitte zuerst den SQL-Teil in Supabase ausführen (Tabellen für den Besetzungsplan).' : esc(S.d.bpErr)) + '</div>';
     }
     if (b.v === 'zuteilung') return h + bpZuteilung();
+    if (b.v === 'uebersicht') return h + bpRaster();
     if (!(S.d.bp || []).length) return h + '<div class="empty" style="margin-top:12px">Noch kein Stammplan. Gehe auf „Zuteilung“ und importiere deine Liste oder lege Einträge an.</div><div class="actions"><button class="btn small" data-act="bpview" data-v="zuteilung">Zur Zuteilung</button></div>';
     if (b.v === 'monat') {
       var y = +b.month.slice(0, 4), m = +b.month.slice(5) - 1, r = bpRange(), today = isoDate(new Date());
@@ -1455,6 +1502,92 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     }
     if (any) h += '<button class="btn full" data-act="bpgen" data-scope="woche">Einsätze für diese Woche anlegen</button><p class="muted">Die Einsätze erscheinen dann bei deinen Mitarbeitern unter „Heute“ und „Woche“, mit Checkliste. Schon vorhandene Einsätze, Urlaubstage und Ruhetage werden übersprungen.</p>';
     return h;
+  }
+
+  function empIdx(id) { var l = S.d.staff || []; for (var i = 0; i < l.length; i++) if (l[i].id === id) return i; return 0; }
+  function empChip(id, ers) {
+    var p = (S.d.staff || []).filter(function (x) { return x.id === id; })[0], nm = p ? (p.name || '?') : '?', w = nm.split(/\s+/).filter(Boolean);
+    var ini = w.length > 1 ? (w[0][0] + w[1][0]) : nm.slice(0, 2);
+    return '<span class="chip' + (ers ? ' ers' : '') + '" style="background:hsl(' + ((empIdx(id) * 67 + 210) % 360) + ',48%,38%)" title="' + esc(nm) + '">' + esc(ini) + '</span>';
+  }
+  function bpCellHtml(it, ds) {
+    if (!bpActive(it, ds)) return '';
+    var o = bpOv(it, ds), inner;
+    if (o && o.kind === 'ausfall') inner = '<span class="cmark">–</span>';
+    else if (holiday(ds)) inner = '<span class="cmark f">F</span>';
+    else {
+      var e = bpEmp(it, ds);
+      if (!e) inner = '<span class="cmark x">✕</span>';
+      else if (onLeave(e, ds)) inner = '<span class="cmark u">U</span>';
+      else if (leaveAsked(e, ds)) inner = empChip(e, o) + '<span class="cmark u">U?</span>';
+      else if (offDay(e, ds)) inner = '<span class="cmark u">!</span>';
+      else inner = empChip(e, o && o.kind === 'ersatz');
+      if (hasJob(it, ds)) inner += '<i class="ok">✓</i>';
+    }
+    return '<button class="cb" data-act="bpcell" data-i="' + esc(it.id) + '" data-d="' + ds + '">' + inner + '</button>';
+  }
+  function bpRaster() {
+    var b = S.bp, list = (S.d.bp || []).filter(function (it) { return it.weekday !== null && it.weekday !== undefined; });
+    var h = '';
+    if (!list.length) return '<div class="empty" style="margin-top:12px">Noch kein Stammplan. Gehe auf „Zuteilung“ und importiere deine Liste.</div><div class="actions"><button class="btn small" data-act="bpview" data-v="zuteilung">Zur Zuteilung</button></div>';
+    var days = [], label;
+    if (b.rs === 'woche') {
+      for (var i = 0; i < 7; i++) days.push(isoDate(addDays(new Date(b.week + 'T12:00:00'), i)));
+      label = 'KW ' + isoWeek(b.week) + ' · ' + deDate(b.week).slice(0, 6) + ' – ' + deDate(weekEnd(b.week));
+    } else {
+      var y = +b.month.slice(0, 4), m = +b.month.slice(5) - 1, n = new Date(y, m + 1, 0, 12).getDate();
+      for (var k = 1; k <= n; k++) days.push(b.month + '-' + pad(k));
+      label = new Date(y, m, 1, 12).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+    }
+    h += '<div class="actions" style="margin-top:10px"><button class="btn small' + (b.rs === 'monat' ? '' : ' ghost') + '" data-act="bprs" data-v="monat">Monat</button><button class="btn small' + (b.rs === 'woche' ? '' : ' ghost') + '" data-act="bprs" data-v="woche">Woche</button></div>';
+    h += bpNav(label);
+    if (S.d.bpoErr) h += '<div class="empty" style="margin-top:10px">Für Ersatz und Ausfall fehlt noch eine Tabelle in Supabase. Die Übersicht funktioniert trotzdem.</div>';
+    if (b.cell) h += bpCellPanel();
+    var today = isoDate(new Date());
+    h += '<div class="rwrap"><table class="rt"><thead><tr><th class="sl">Objekt</th>' + days.map(function (ds) {
+      var wd = wdOf(ds), hol = holiday(ds);
+      return '<th class="' + (wd > 4 ? 'we ' : '') + (hol ? 'hol ' : '') + (ds === today ? 'tod' : '') + '" title="' + esc(hol) + '">' + WDN[wd] + '<br><b>' + (+ds.slice(8)) + '</b></th>';
+    }).join('') + '</tr></thead><tbody>';
+    for (var w = 0; w < 5; w++) {
+      var its = list.filter(function (it) { return it.weekday === w; });
+      if (!its.length) continue;
+      h += '<tr class="gh"><td class="sl">' + WDL[w] + ' · ' + its.length + '</td><td colspan="' + days.length + '"></td></tr>';
+      its.forEach(function (it) {
+        h += '<tr><td class="sl"><b>' + esc(bpName(it)) + '</b><br><span class="muted">' + esc(it.employee_id ? empName(it.employee_id) : 'nicht besetzt') + (it.week_mode !== 'jede' ? ' · ' + (it.week_mode === 'gerade' ? 'gerade KW' : 'ungerade KW') : '') + '</span></td>' +
+          days.map(function (ds) { var wd = wdOf(ds); return '<td class="' + (wd > 4 ? 'we ' : '') + (holiday(ds) ? 'hol' : '') + '">' + bpCellHtml(it, ds) + '</td>'; }).join('') + '</tr>';
+      });
+    }
+    h += '</tbody></table></div>';
+    var used = {}; list.forEach(function (it) { if (it.employee_id) used[it.employee_id] = 1; });
+    (S.d.bpo || []).forEach(function (o) { if (o.employee_id) used[o.employee_id] = 1; });
+    h += '<div class="card" style="margin-top:10px"><b>Zeichen</b><div class="muted" style="margin-top:6px;line-height:2.1">' +
+      Object.keys(used).map(function (id) { return empChip(id) + ' ' + esc(empName(id)); }).join(' &nbsp; ') + (Object.keys(used).length ? '<br>' : '') +
+      '<span class="chip ers" style="background:#666">Ab</span> Ersatz &nbsp; <span class="cmark x">✕</span> nicht besetzt &nbsp; <span class="cmark u">U</span> Urlaub &nbsp; <span class="cmark u">U?</span> Urlaub beantragt &nbsp; <span class="cmark u">!</span> arbeitet an dem Tag nicht &nbsp; <span class="cmark f">F</span> Feiertag &nbsp; <span class="cmark">–</span> fällt aus &nbsp; <i class="ok">✓</i> Einsatz angelegt</div></div>' +
+      '<p class="muted">Tippe auf ein Feld, um einen Ersatz einzutragen oder den Besuch ausfallen zu lassen.</p>';
+    return h;
+  }
+  function bpCellPanel() {
+    var c = S.bp.cell, it = (S.d.bp || []).filter(function (x) { return x.id === c.id; })[0]; if (!it) return '';
+    var o = bpOv(it, c.ds), e = bpEmp(it, c.ds), hol = holiday(c.ds);
+    return '<div class="card" style="margin-top:10px;border-color:var(--blue)"><b>' + esc(bpName(it)) + '</b><div class="muted">' + WDL[wdOf(c.ds)] + ', ' + deDate(c.ds) + (hol ? ' · ' + esc(hol) : '') + '</div>' +
+      '<div class="muted" style="margin-top:4px">Standard: ' + esc(it.employee_id ? empName(it.employee_id) : 'nicht besetzt') + (o ? ' · Jetzt: ' + (o.kind === 'ersatz' ? 'Ersatz ' + esc(empName(o.employee_id)) : o.kind === 'ausfall' ? 'fällt aus' : 'nicht besetzt') : '') + '</div>' +
+      '<label class="f" for="bpo-emp">Ersatz</label>' + bpEmpSelect('id="bpo-emp"', o && o.kind === 'ersatz' ? o.employee_id : '', 'Mitarbeiter wählen') +
+      '<div class="actions"><button class="btn small" data-act="bpo" data-k="ersatz">Ersatz setzen</button><button class="btn small ghost" data-act="bpo" data-k="offen">Nicht besetzt</button><button class="btn small ghost" data-act="bpo" data-k="ausfall">Fällt aus</button>' +
+      (o ? '<button class="btn small ghost" data-act="bpo" data-k="std">Zurück zu Standard</button>' : '') + '<button class="btn small ghost" data-act="bpcellx">Schließen</button></div></div>';
+  }
+  function bpSetOverride(kind) {
+    var c = S.bp.cell; if (!c || S.busy) return;
+    if (S.d.bpoErr) { toast('Bitte zuerst den SQL-Teil für den Ersatz in Supabase ausführen.', true); return; }
+    var ex = (S.d.bpo || []).filter(function (o) { return o.plan_item_id === c.id && o.day === c.ds; })[0], req;
+    if (kind === 'std') req = ex ? api('DELETE', 'plan_overrides?id=eq.' + ex.id) : Promise.resolve();
+    else {
+      var emp = null;
+      if (kind === 'ersatz') { emp = $('bpo-emp').value; if (!emp) { toast('Bitte einen Mitarbeiter wählen.', true); return; } }
+      var body = { kind: kind, employee_id: emp };
+      req = ex ? api('PATCH', 'plan_overrides?id=eq.' + ex.id, body) : api('POST', 'plan_overrides', { plan_item_id: c.id, day: c.ds, kind: kind, employee_id: emp });
+    }
+    S.busy = true;
+    req.then(function () { S.busy = false; S.bp.cell = null; toast('Gespeichert.'); loadView(); }).catch(function (e) { S.busy = false; toast(e.message, true); });
   }
   function bpEmpSelect(attrs, cur, blank) {
     return '<select ' + attrs + '><option value="">' + (blank || '— niemand —') + '</option>' + bpStaff().map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === cur ? ' selected' : '') + '>' + esc(p.name || 'Ohne Namen') + '</option>'; }).join('') + '</select>';
@@ -1540,15 +1673,16 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     var dates = [];
     if (scope === 'tag') dates = [S.bp.day];
     else for (var i = 0; i < 7; i++) dates.push(isoDate(addDays(new Date(S.bp.week + 'T12:00:00'), i)));
-    var todo = [], seen = {}, sk = { noemp: 0, exists: 0, leave: 0, off: 0 };
+    var todo = [], seen = {}, sk = { noemp: 0, exists: 0, leave: 0, off: 0, hol: 0 };
     dates.forEach(function (ds) {
       bpDay(ds).forEach(function (it) {
-        var key = it.site_id + '|' + ds;
-        if (!it.employee_id) { sk.noemp++; return; }
+        var key = it.site_id + '|' + ds, em = bpEmp(it, ds);
+        if (holiday(ds)) { sk.hol++; return; }
+        if (!em) { sk.noemp++; return; }
         if (hasJob(it, ds) || seen[key]) { sk.exists++; return; }
-        if (onLeave(it.employee_id, ds)) { sk.leave++; return; }
-        if (offDay(it.employee_id, ds)) { sk.off++; return; }
-        seen[key] = 1; todo.push({ it: it, ds: ds });
+        if (onLeave(em, ds)) { sk.leave++; return; }
+        if (offDay(em, ds)) { sk.off++; return; }
+        seen[key] = 1; todo.push({ it: it, ds: ds, em: em });
       });
     });
     var info = function () {
@@ -1557,11 +1691,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       if (sk.noemp) o.push(sk.noemp + ' ohne Mitarbeiter');
       if (sk.leave) o.push(sk.leave + ' wegen Urlaub');
       if (sk.off) o.push(sk.off + ' an freien Tagen');
+      if (sk.hol) o.push(sk.hol + ' an Feiertagen');
       return o.length ? ' Übersprungen: ' + o.join(', ') + '.' : '';
     };
     if (!todo.length) { toast('Nichts anzulegen.' + info(), true); return; }
     S.busy = true;
-    api('POST', 'jobs', todo.map(function (t) { return { site_id: t.it.site_id, job_date: t.ds, employee_id: t.it.employee_id, notes: bpNotes(t.it) }; })).then(function (rows) {
+    api('POST', 'jobs', todo.map(function (t) { return { site_id: t.it.site_id, job_date: t.ds, employee_id: t.em, notes: bpNotes(t.it) }; })).then(function (rows) {
       var idOf = {}; rows.forEach(function (r) { idOf[r.site_id + '|' + r.job_date] = r.id; });
       var list = [];
       todo.forEach(function (t) { var jid = idOf[t.it.site_id + '|' + t.ds]; if (jid) bpTasks(t.it).forEach(function (lbl, i) { list.push({ job_id: jid, label: lbl, sort: i }); }); });
@@ -1931,11 +2066,15 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (a === 'qdelask') { S.confirmQ = id; rerender(); return; }
     if (a === 'qdelno') { S.confirmQ = null; rerender(); return; }
     if (a === 'qdel') { api('DELETE', 'quotes?id=eq.' + id).then(function () { S.confirmQ = null; toast('Angebot gelöscht.'); loadView(); }).catch(function (e) { toast(e.message, true); }); return; }
-    if (a === 'bpview') { S.bp.v = b.getAttribute('data-v'); S.bp.form = null; S.bp.confirm = null; loadView(); return; }
+    if (a === 'bpview') { S.bp.v = b.getAttribute('data-v'); S.bp.form = null; S.bp.confirm = null; S.bp.cell = null; loadView(); return; }
+    if (a === 'bprs') { S.bp.rs = b.getAttribute('data-v'); S.bp.cell = null; loadView(); return; }
+    if (a === 'bpcell') { S.bp.cell = { id: b.getAttribute('data-i'), ds: b.getAttribute('data-d') }; rerender(); var pnl = document.querySelector('#main .card[style*="--blue"]'); if (pnl) pnl.scrollIntoView({ block: 'center' }); return; }
+    if (a === 'bpcellx') { S.bp.cell = null; rerender(); return; }
+    if (a === 'bpo') { bpSetOverride(b.getAttribute('data-k')); return; }
     if (a === 'bpday') { S.bp.day = b.getAttribute('data-d'); S.bp.v = 'tag'; loadView(); return; }
     if (a === 'bpprev' || a === 'bpnext') {
       var sg = a === 'bpnext' ? 1 : -1;
-      if (S.bp.v === 'woche') S.bp.week = isoDate(addDays(new Date(S.bp.week + 'T12:00:00'), 7 * sg));
+      if (S.bp.v === 'woche' || (S.bp.v === 'uebersicht' && S.bp.rs === 'woche')) S.bp.week = isoDate(addDays(new Date(S.bp.week + 'T12:00:00'), 7 * sg));
       else if (S.bp.v === 'tag') S.bp.day = isoDate(addDays(new Date(S.bp.day + 'T12:00:00'), sg));
       else { var mm = new Date(+S.bp.month.slice(0, 4), +S.bp.month.slice(5) - 1 + sg, 1, 12); S.bp.month = monthKey(mm); }
       loadView(); return;
