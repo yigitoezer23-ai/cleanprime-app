@@ -165,6 +165,10 @@ input.srch{width:100%;font:16px var(--font);padding:11px 12px;border:1px solid v
 .rwrap{overflow:auto;max-height:72vh;border:1px solid var(--line);border-radius:12px;background:var(--surface);margin-top:10px;-webkit-overflow-scrolling:touch}
 .rt{border-collapse:separate;border-spacing:0;font-size:.74rem}
 .rt .sl .muted{font-size:.7rem}
+.rt .rl{all:unset;cursor:pointer;display:block;width:100%;line-height:1.25}
+.rt .hb{all:unset;cursor:pointer;display:block;width:100%;line-height:1.2;padding:2px 0}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:.76rem;color:var(--muted);align-items:center}
+.legend span{display:inline-flex;align-items:center;gap:4px}
 @media (min-width:800px){.rwrap{width:min(96vw,1500px);margin-left:50%;transform:translateX(-50%)}}
 .rt th,.rt td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:0;text-align:center;min-width:36px;height:36px;color:var(--ink);font-weight:400}
 .rt thead th{position:sticky;top:0;background:var(--surface);z-index:3;height:40px;line-height:1.2}
@@ -352,7 +356,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   }
 
   /* ---------- Zustand ---------- */
-  var S = { profile: null, tab: 'heute', sub: null, d: {}, showJobForm: false, confirmDel: null, editEntry: null, month: monthKey(new Date()), busy: false, week: isoDate(mondayOf(new Date())), planView: 'woche', editSite: null, confirmSite: null, confirmLeave: null, q: null, confirmQ: null, insp: null, confirmI: null, confirmP: null, quoteNotes: null, warnOk: false, calMonth: monthKey(new Date()), calDay: isoDate(new Date()), kv: 'kal', evForm: null, todoForm: false, showDone: false, confirmEv: null, inv: null, confirmInv: null, bp: { v: 'uebersicht', rs: 'monat', cell: null, day: isoDate(new Date()), week: isoDate(mondayOf(new Date())), month: monthKey(new Date()), form: null, confirm: null, imp: null } };
+  var S = { profile: null, tab: 'heute', sub: null, d: {}, showJobForm: false, confirmDel: null, editEntry: null, month: monthKey(new Date()), busy: false, week: isoDate(mondayOf(new Date())), planView: 'woche', editSite: null, confirmSite: null, confirmLeave: null, q: null, confirmQ: null, insp: null, confirmI: null, confirmP: null, quoteNotes: null, warnOk: false, calMonth: monthKey(new Date()), calDay: isoDate(new Date()), kv: 'kal', evForm: null, todoForm: false, showDone: false, confirmEv: null, inv: null, confirmInv: null, bp: { v: 'kalender', rs: 'monat', cell: null, rowp: null, day: isoDate(new Date()), week: isoDate(mondayOf(new Date())), month: monthKey(new Date()), form: null, confirm: null, imp: null } };
   function isChef() { return !!S.profile && S.profile.role === 'chef'; }
   function tabsFor() {
     return isChef()
@@ -1347,7 +1351,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     'Auf Rechnungen für Februar, Mai, August und November achten: Vordächer, Keller und Fenster werden extra berechnet.'];
   function bpRange() {
     var b = S.bp;
-    if (b.v === 'monat' || (b.v === 'uebersicht' && b.rs === 'monat')) {
+    if (b.v === 'monat' || b.v === 'kalender') {
       var y = +b.month.slice(0, 4), m = +b.month.slice(5) - 1;
       return [isoDate(mondayOf(new Date(y, m, 1, 12))), isoDate(addDays(mondayOf(new Date(y, m + 1, 0, 12)), 6))];
     }
@@ -1454,9 +1458,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     }).join('');
   }
   function bpHead() {
-    var b = S.bp;
-    function btn(v, t) { return '<button class="btn small' + (b.v === v ? '' : ' ghost') + '" data-act="bpview" data-v="' + v + '">' + t + '</button>'; }
-    return '<h3 style="font-size:1.15rem;margin-top:22px">Besetzungsplan</h3><div class="actions">' + btn('uebersicht', 'Übersicht') + btn('monat', 'Monat') + btn('woche', 'Woche') + btn('tag', 'Tag') + btn('zuteilung', 'Zuteilung') + '</div>';
+    var b = S.bp, on = (b.v === 'kalender' || b.v === 'monat') ? 'kalender' : (b.v === 'woche' || b.v === 'tag') ? 'woche' : '';
+    function btn(v, t) { return '<button class="btn small' + (on === v ? '' : ' ghost') + '" data-act="bpview" data-v="' + v + '">' + t + '</button>'; }
+    return '<div class="row" style="margin-top:22px;align-items:center"><h3 style="font-size:1.15rem">Besetzungsplan</h3>' + (b.v === 'zuteilung' ? '' : '<button class="btn small ghost" data-act="bpview" data-v="zuteilung">Objekte &amp; Zuteilung</button>') + '</div>' +
+      '<div class="actions">' + btn('kalender', 'Kalender') + btn('woche', 'Wochenliste') + '</div>';
   }
   function bpNav(label) {
     return '<div class="row" style="margin-top:14px;align-items:center"><button class="btn small ghost" data-act="bpprev">‹</button><b style="text-align:center">' + label + '</b><button class="btn small ghost" data-act="bpnext">›</button></div>' +
@@ -1468,7 +1473,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       return h + '<div class="empty" style="margin-top:12px">' + (/plan_items|site_contacts|relation|schema cache|does not exist/i.test(S.d.bpErr) ? 'Bitte zuerst den SQL-Teil in Supabase ausführen (Tabellen für den Besetzungsplan).' : esc(S.d.bpErr)) + '</div>';
     }
     if (b.v === 'zuteilung') return h + bpZuteilung();
-    if (b.v === 'uebersicht') return h + bpRaster();
+    if (b.v === 'kalender') return h + bpRaster();
     if (!(S.d.bp || []).length) return h + '<div class="empty" style="margin-top:12px">Noch kein Stammplan. Gehe auf „Zuteilung“ und importiere deine Liste oder lege Einträge an.</div><div class="actions"><button class="btn small" data-act="bpview" data-v="zuteilung">Zur Zuteilung</button></div>';
     if (b.v === 'monat') {
       var y = +b.month.slice(0, 4), m = +b.month.slice(5) - 1, r = bpRange(), today = isoDate(new Date());
@@ -1539,32 +1544,42 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       for (var k = 1; k <= n; k++) days.push(b.month + '-' + pad(k));
       label = new Date(y, m, 1, 12).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
     }
-    h += '<div class="actions" style="margin-top:10px"><button class="btn small' + (b.rs === 'monat' ? '' : ' ghost') + '" data-act="bprs" data-v="monat">Monat</button><button class="btn small' + (b.rs === 'woche' ? '' : ' ghost') + '" data-act="bprs" data-v="woche">Woche</button></div>';
     h += bpNav(label);
+    h += bpLegend(list);
     if (S.d.bpoErr) h += '<div class="empty" style="margin-top:10px">Für Ersatz und Ausfall fehlt noch eine Tabelle in Supabase. Die Übersicht funktioniert trotzdem.</div>';
     if (b.cell) h += bpCellPanel();
+    if (b.rowp) h += bpRowPanel();
     var today = isoDate(new Date());
     h += '<div class="rwrap"><table class="rt"><thead><tr><th class="sl">Objekt</th>' + days.map(function (ds) {
       var wd = wdOf(ds), hol = holiday(ds);
-      return '<th class="' + (wd > 4 ? 'we ' : '') + (hol ? 'hol ' : '') + (ds === today ? 'tod' : '') + '" title="' + esc(hol) + '">' + WDN[wd] + '<br><b>' + (+ds.slice(8)) + '</b></th>';
+      return '<th class="' + (wd > 4 ? 'we ' : '') + (hol ? 'hol ' : '') + (ds === today ? 'tod' : '') + '" title="' + esc(hol) + '"><button class="hb" data-act="bpday" data-d="' + ds + '">' + WDN[wd] + '<br><b>' + (+ds.slice(8)) + '</b></button></th>';
     }).join('') + '</tr></thead><tbody>';
     for (var w = 0; w < 5; w++) {
       var its = list.filter(function (it) { return it.weekday === w; });
       if (!its.length) continue;
       h += '<tr class="gh"><td class="sl">' + WDL[w] + ' · ' + its.length + '</td><td colspan="' + days.length + '"></td></tr>';
       its.forEach(function (it) {
-        h += '<tr><td class="sl"><b>' + esc(bpName(it)) + '</b><br><span class="muted">' + esc(it.employee_id ? empName(it.employee_id) : 'nicht besetzt') + (it.week_mode !== 'jede' ? ' · ' + (it.week_mode === 'gerade' ? 'gerade KW' : 'ungerade KW') : '') + '</span></td>' +
+        h += '<tr><td class="sl"><button class="rl" data-act="bprow" data-i="' + esc(it.id) + '"><b>' + esc(bpName(it)) + '</b><br><span class="muted">' + esc(it.employee_id ? empName(it.employee_id) : 'nicht besetzt') + (it.week_mode !== 'jede' ? ' · ' + (it.week_mode === 'gerade' ? 'gerade KW' : 'ungerade KW') : '') + '</span></button></td>' +
           days.map(function (ds) { var wd = wdOf(ds); return '<td class="' + (wd > 4 ? 'we ' : '') + (holiday(ds) ? 'hol' : '') + '">' + bpCellHtml(it, ds) + '</td>'; }).join('') + '</tr>';
       });
     }
     h += '</tbody></table></div>';
+    h += '<p class="muted">Tippe auf ein Feld für Ersatz oder Ausfall, auf den Objektnamen für den festen Mitarbeiter, auf einen Tag für die Tagesansicht.</p>';
+    return h;
+  }
+  function bpLegend(list) {
     var used = {}; list.forEach(function (it) { if (it.employee_id) used[it.employee_id] = 1; });
     (S.d.bpo || []).forEach(function (o) { if (o.employee_id) used[o.employee_id] = 1; });
-    h += '<div class="card" style="margin-top:10px"><b>Zeichen</b><div class="muted" style="margin-top:6px;line-height:2.1">' +
-      Object.keys(used).map(function (id) { return empChip(id) + ' ' + esc(empName(id)); }).join(' &nbsp; ') + (Object.keys(used).length ? '<br>' : '') +
-      '<span class="chip ers" style="background:#666">Ab</span> Ersatz &nbsp; <span class="cmark x">✕</span> nicht besetzt &nbsp; <span class="cmark u">U</span> Urlaub &nbsp; <span class="cmark u">U?</span> Urlaub beantragt &nbsp; <span class="cmark u">!</span> arbeitet an dem Tag nicht &nbsp; <span class="cmark f">F</span> Feiertag &nbsp; <span class="cmark">–</span> fällt aus &nbsp; <i class="ok">✓</i> Einsatz angelegt</div></div>' +
-      '<p class="muted">Tippe auf ein Feld, um einen Ersatz einzutragen oder den Besuch ausfallen zu lassen.</p>';
-    return h;
+    return '<div class="legend">' + Object.keys(used).map(function (id) { return '<span>' + empChip(id) + ' ' + esc(empName(id)) + '</span>'; }).join('') +
+      '<span><span class="chip ers" style="background:#666">Ab</span> Ersatz</span><span><span class="cmark x">✕</span> nicht besetzt</span><span><span class="cmark">–</span> fällt aus</span><span><span class="cmark u">U</span> Urlaub</span>' +
+      '<span><span class="cmark u">U?</span> beantragt</span><span><span class="cmark u">!</span> arbeitet nicht</span><span><span class="cmark f">F</span> Feiertag</span><span><i class="ok">✓</i> Einsatz angelegt</span></div>';
+  }
+  function bpRowPanel() {
+    var it = (S.d.bp || []).filter(function (x) { return x.id === S.bp.rowp; })[0]; if (!it) return '';
+    return '<div class="card" style="margin-top:10px;border-color:var(--blue)"><b>' + esc(bpName(it)) + '</b><div class="muted">' + WDL[it.weekday] + ' · ' + MODES[it.week_mode] + '</div>' +
+      (it.tasks ? '<div class="muted">' + esc(it.tasks) + '</div>' : '') +
+      '<label class="f" for="bpr-emp">Fester Mitarbeiter</label>' + bpEmpSelect('id="bpr-emp"', it.employee_id) +
+      '<div class="actions"><button class="btn small" data-act="bprowsave">Speichern</button><button class="btn small ghost" data-act="bprowedit">Alle Angaben bearbeiten</button><button class="btn small ghost" data-act="bprowx">Schließen</button></div></div>';
   }
   function bpCellPanel() {
     var c = S.bp.cell, it = (S.d.bp || []).filter(function (x) { return x.id === c.id; })[0]; if (!it) return '';
@@ -1604,12 +1619,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (!b.imp) h += '<div class="card"><b>Liste importieren</b><div class="muted" style="margin:4px 0 8px">Wähle die Datei „Stammplan.json“. Sie bleibt privat und liegt nicht bei GitHub.</div><input type="file" id="bp-file" accept=".json,.txt,application/json,text/plain"></div>';
     if (!list.length) return h + '<div class="empty">Noch keine Einträge.</div>' + bpRules();
     var staff = bpStaff();
-    h += '<div class="card"><b>Ganzen Tag zuteilen</b><div class="muted" style="margin:2px 0 8px">Alle Objekte eines Wochentags auf einmal einem Mitarbeiter geben.</div>';
-    for (var w = 0; w < 5; w++) {
-      var n = list.filter(function (it) { return it.weekday === w; }).length;
-      h += '<div class="row" style="align-items:center;margin-top:6px"><span style="min-width:96px">' + WDL[w] + ' <span class="muted">(' + n + ')</span></span>' + bpEmpSelect('id="bpb-' + w + '" style="flex:1"', '', 'Mitarbeiter wählen') + '<button class="btn small" data-act="bpbulk" data-wd="' + w + '">Zuteilen</button></div>';
-    }
-    h += '</div>';
     if (!staff.length) h += '<div class="empty">Es gibt noch keine Mitarbeiter. Lege unter Supabase → Authentication einen Zugang an.</div>';
     for (var d = 0; d <= 7; d++) {
       var its = list.filter(function (it) { return d === 7 ? (it.weekday === null || it.weekday === undefined) : it.weekday === d; });
@@ -2066,15 +2075,27 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (a === 'qdelask') { S.confirmQ = id; rerender(); return; }
     if (a === 'qdelno') { S.confirmQ = null; rerender(); return; }
     if (a === 'qdel') { api('DELETE', 'quotes?id=eq.' + id).then(function () { S.confirmQ = null; toast('Angebot gelöscht.'); loadView(); }).catch(function (e) { toast(e.message, true); }); return; }
-    if (a === 'bpview') { S.bp.v = b.getAttribute('data-v'); S.bp.form = null; S.bp.confirm = null; S.bp.cell = null; loadView(); return; }
+    if (a === 'bpview') { S.bp.v = b.getAttribute('data-v'); S.bp.form = null; S.bp.confirm = null; S.bp.cell = null; S.bp.rowp = null; loadView(); return; }
+    if (a === 'bprow') { S.bp.rowp = b.getAttribute('data-i'); S.bp.cell = null; rerender(); var pn = document.querySelector('#main .card[style*="--blue"]'); if (pn) pn.scrollIntoView({ block: 'center' }); return; }
+    if (a === 'bprowx') { S.bp.rowp = null; rerender(); return; }
+    if (a === 'bprowsave') {
+      var rid = S.bp.rowp, rv = $('bpr-emp').value || null;
+      api('PATCH', 'plan_items?id=eq.' + rid, { employee_id: rv }).then(function () { S.bp.rowp = null; toast('Gespeichert.'); loadView(); }).catch(function (e) { toast(e.message, true); });
+      return;
+    }
+    if (a === 'bprowedit') {
+      var ri = (S.d.bp || []).filter(function (x) { return x.id === S.bp.rowp; })[0];
+      if (ri) { S.bp.form = JSON.parse(JSON.stringify(ri)); S.bp.v = 'zuteilung'; S.bp.rowp = null; rerender(); window.scrollTo(0, 0); }
+      return;
+    }
     if (a === 'bprs') { S.bp.rs = b.getAttribute('data-v'); S.bp.cell = null; loadView(); return; }
-    if (a === 'bpcell') { S.bp.cell = { id: b.getAttribute('data-i'), ds: b.getAttribute('data-d') }; rerender(); var pnl = document.querySelector('#main .card[style*="--blue"]'); if (pnl) pnl.scrollIntoView({ block: 'center' }); return; }
+    if (a === 'bpcell') { S.bp.cell = { id: b.getAttribute('data-i'), ds: b.getAttribute('data-d') }; S.bp.rowp = null; rerender(); var pnl = document.querySelector('#main .card[style*="--blue"]'); if (pnl) pnl.scrollIntoView({ block: 'center' }); return; }
     if (a === 'bpcellx') { S.bp.cell = null; rerender(); return; }
     if (a === 'bpo') { bpSetOverride(b.getAttribute('data-k')); return; }
-    if (a === 'bpday') { S.bp.day = b.getAttribute('data-d'); S.bp.v = 'tag'; loadView(); return; }
+    if (a === 'bpday') { S.bp.day = b.getAttribute('data-d'); S.bp.week = isoDate(mondayOf(new Date(S.bp.day + 'T12:00:00'))); S.bp.v = 'tag'; loadView(); return; }
     if (a === 'bpprev' || a === 'bpnext') {
       var sg = a === 'bpnext' ? 1 : -1;
-      if (S.bp.v === 'woche' || (S.bp.v === 'uebersicht' && S.bp.rs === 'woche')) S.bp.week = isoDate(addDays(new Date(S.bp.week + 'T12:00:00'), 7 * sg));
+      if (S.bp.v === 'woche') S.bp.week = isoDate(addDays(new Date(S.bp.week + 'T12:00:00'), 7 * sg));
       else if (S.bp.v === 'tag') S.bp.day = isoDate(addDays(new Date(S.bp.day + 'T12:00:00'), sg));
       else { var mm = new Date(+S.bp.month.slice(0, 4), +S.bp.month.slice(5) - 1 + sg, 1, 12); S.bp.month = monthKey(mm); }
       loadView(); return;
