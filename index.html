@@ -185,6 +185,11 @@ body.bp .strip{display:none}
 .zd.fei{background:#8B94A3;color:#fff;border-color:#8B94A3}.zd.fei .zm{color:#fff}
 .zd.half{background:linear-gradient(135deg,#3B82E6 50%,#9AA3B2 50%);color:#fff}.zd.half .zm{color:#fff}
 .zd.sch::after{content:"";position:absolute;left:5px;right:5px;bottom:4px;height:3px;border-radius:2px;background:#F2B705}
+.zd.plan{background:#DCEBFA;border-color:#7FB0E6}
+.zd.plan.have{background:#E8F5EC;border-color:#A8D5B5}
+.zd:disabled{cursor:default}
+.zd.dis:not(.fut):not(.plan):not(.urlaub):not(.fei):not(.half){opacity:1}
+.zi.plan{background:#DCEBFA;border:1px solid #7FB0E6;height:12px;min-width:18px;padding:0;vertical-align:middle}
 .zd.sel{outline:3px solid var(--blue);outline-offset:1px}
 .zd.fut{opacity:.45;cursor:not-allowed}
 .zleg{display:flex;flex-wrap:wrap;gap:12px;font-size:.8rem;color:var(--muted);margin-top:10px}
@@ -957,7 +962,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     for (var d = 1; d <= last; d++) {
       var ds = y + '-' + pad(m) + '-' + pad(d), wd = (new Date(y, m - 1, d).getDay() + 6) % 7;
       var urlaub = (S.d.leave || []).some(function (l) { return ds >= l.from_date && ds <= l.to_date; }) && wd < 5;
-      out.push({ ds: ds, d: d, wd: wd, have: !!have[ds], hol: holiday(ds), half: (m === 12 && (d === 24 || d === 31)), urlaub: urlaub, school: schulferien(ds), future: ds > today });
+      out.push({ ds: ds, d: d, wd: wd, have: !!have[ds], hol: holiday(ds), half: (m === 12 && (d === 24 || d === 31)), urlaub: urlaub, school: schulferien(ds), future: ds > today, plan: plannedFor(S.zEmp, ds) });
     }
     return { first: first, days: out };
   }
@@ -973,12 +978,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       '<div class="zgrid">' + ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(function (x) { return '<div class="zh">' + x + '</div>'; }).join('');
     for (var i = 0; i < g.first; i++) h += '<div></div>';
     g.days.forEach(function (c) {
-      var cls = 'zd' + (c.have ? ' have' : '') + (c.urlaub ? ' urlaub' : '') + (c.hol ? ' fei' : '') + (c.half ? ' half' : '') + (c.school ? ' sch' : '') + (sel[c.ds] ? ' sel' : '') + (c.future ? ' fut' : '');
+      var canSel = !c.future && c.plan.length && !c.urlaub && !c.hol;
+      var cls = 'zd' + (c.plan.length && !c.urlaub && !c.hol && !c.half ? ' plan' : '') + (c.have ? ' have' : '') + (c.urlaub ? ' urlaub' : '') + (c.hol ? ' fei' : '') + (c.half ? ' half' : '') + (c.school ? ' sch' : '') + (sel[c.ds] ? ' sel' : '') + (c.future ? ' fut' : '') + (canSel ? '' : ' dis');
       var mark = c.hol ? 'F' : (c.urlaub ? 'U' : (c.half ? '½' : (c.have ? '✓' : '')));
-      h += '<button class="' + cls + '" data-act="zday" data-day="' + c.ds + '"' + (c.future ? ' disabled' : '') + (c.hol ? ' title="' + esc(c.hol) + '"' : '') + '><span class="zm">' + mark + '</span>' + c.d + '</button>';
+      h += '<button class="' + cls + '" data-act="zday" data-day="' + c.ds + '"' + (canSel ? '' : ' disabled') + (c.hol ? ' title="' + esc(c.hol) + '"' : (c.plan.length ? ' title="' + esc(c.plan.join(', ')) + '"' : '')) + '><span class="zm">' + mark + '</span>' + c.d + '</button>';
     });
-    h += '</div><div class="zleg"><span><i class="zi have">✓</i> eingetragen</span><span><i class="zi urlaub">U</i> Urlaub</span><span><i class="zi fei">F</i> Feiertag</span><span><i class="zi half">½</i> Heiligabend/Silvester</span><span><i class="zi sch"></i> Schulferien NRW</span></div>' +
-      '<p class="muted">Blasse Tage sind nicht wählbar (z. B. Tage in der Zukunft).</p>';
+    h += '</div><div class="zleg"><span><i class="zi plan"></i> eingeteilt</span><span><i class="zi have">✓</i> eingetragen</span><span><i class="zi urlaub">U</i> Urlaub</span><span><i class="zi fei">F</i> Feiertag</span><span><i class="zi half">½</i> Heiligabend/Silvester</span><span><i class="zi sch"></i> Schulferien NRW</span></div>' +
+      '<p class="muted">Nur die blau markierten, eingeteilten Tage kannst du eintragen. Blasse Tage liegen in der Zukunft.</p>';
     var selDays = Object.keys(sel).sort();
     if (selDays.length) {
       h += '<div class="zplan"><b>Laut Besetzungsplan</b>' + selDays.map(function (ds) {
@@ -1016,6 +1022,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       var st = l.status === 'genehmigt' ? '<span class="pill ok">genehmigt</span>' : (l.status === 'beantragt' ? '<span class="pill warn">beantragt</span>' : '<span class="pill bad">' + esc(l.status || '') + '</span>');
       return '<tr><td>' + shortDate(l.from_date) + (l.to_date !== l.from_date ? ' – ' + shortDate(l.to_date) : '') + '</td><td>' + lvDays(l.from_date, l.to_date, 0) + '</td><td>' + st + '</td></tr>';
     }).join('') + '</tbody></table>' : '<div class="empty">Noch kein Urlaub eingetragen.</div>';
+    var pl = g.days.filter(function (c) { return c.plan.length; });
+    var haveD = {}; ents.forEach(function (e) { haveD[isoDate(new Date(e.started_at))] = 1; });
+    h += '</div><div class="card"><h3>Einteilung ' + esc(monthLabel(S.month)) + (emp ? ' – ' + esc(emp.name || '') : '') + '</h3>';
+    h += pl.length ? '<table class="ztab"><thead><tr><th>Tag</th><th>Objekte laut Besetzung</th><th>Zeit</th></tr></thead><tbody>' + pl.map(function (c) {
+      var dt = new Date(c.ds + 'T12:00:00');
+      var st = c.urlaub ? '<span class="pill">Urlaub</span>' : (haveD[c.ds] ? '<span class="pill ok">eingetragen</span>' : (c.future ? '<span class="muted">folgt</span>' : '<span class="pill warn">offen</span>'));
+      return '<tr><td><b>' + WD[dt.getDay()] + ' ' + pad(dt.getDate()) + '.' + pad(dt.getMonth() + 1) + '.</b></td><td>' + c.plan.map(esc).join('<br>') + '</td><td>' + st + '</td></tr>';
+    }).join('') + '</tbody></table>' : '<div class="empty">In diesem Monat ist niemand eingeteilt.</div>';
     return '<div class="zwrap">' + h + '</div></div>';
   }
   function lvDays(f, t, yr) {
