@@ -171,8 +171,10 @@ input.srch{width:100%;font:16px var(--font);padding:11px 12px;border:1px solid v
 .legend span{display:inline-flex;align-items:center;gap:4px}
 body.bp .strip{display:none}
 .desk{display:none}
-.zgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:10px auto 0;max-width:620px}
-.zleg{justify-content:center}
+.zgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin:10px 0 0}
+.zwrap{max-width:1160px;margin:0 auto}
+.zd{height:50px}
+.zleg{justify-content:flex-start}
 .zplan{background:var(--tint);border-radius:12px;padding:10px 14px;margin-top:12px;font-size:.9rem;display:grid;gap:4px}
 .zcenter{text-align:center}
 .zh{text-align:center;font-size:.76rem;font-weight:700;color:var(--muted);padding:2px 0}
@@ -488,7 +490,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   function topItems() {
     if (isChef()) return [['tab', 'stunden', '', '⏱️', 'Zeiten'], ['tab', 'heute', '', '🏠', 'Heute'], ['tab', 'plan', '', '📋', 'Plan'], ['tab', 'kalender', '', '📅', 'Kalender'], ['sub', 'mehr', 'besetzung', '🗓️', 'Besetzung'], ['tab', 'urlaub', '', '🌴', 'Urlaub'],
       ['sub', 'mehr', 'angebote', '📝', 'Angebote'], ['sub', 'mehr', 'rechnungen', '🧾', 'Rechnungen'], ['sub', 'mehr', 'besichtigungen', '🔍', 'Besichtigungen'],
-      ['sub', 'mehr', 'fotos', '📷', 'Fotos'], ['sub', 'mehr', 'objekte', '🏢', 'Objekte'], ['sub', 'mehr', 'team', '👥', 'Team']];
+      ['sub', 'mehr', 'fotos', '📷', 'Fotos'], ['sub', 'mehr', 'objekte', '🏢', 'Objekte'], ['sub', 'mehr', 'team', '👥', 'Mitarbeiter']];
     return [['tab', 'heute', '', '🏠', 'Heute'], ['tab', 'woche', '', '📋', 'Woche'], ['tab', 'stunden', '', '⏱️', 'Zeiten'], ['tab', 'urlaub', '', '🌴', 'Urlaub'], ['tab', 'fotos', '', '📷', 'Fotos']];
   }
   function drawNav() {
@@ -634,7 +636,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
         '<button class="tile" data-act="sub" data-sub="besichtigungen"><b>Besichtigungen</b><span class="muted">Fotos und Notizen beim Kunden festhalten</span></button>' +
         '<button class="tile" data-act="sub" data-sub="fotos"><b>Fotos</b><span class="muted">Bilder deiner Mitarbeiter ansehen</span></button>' +
         '<button class="tile" data-act="sub" data-sub="objekte"><b>Objekte</b><span class="muted">Kunden und Adressen verwalten</span></button>' +
-        '<button class="tile" data-act="sub" data-sub="team"><b>Team</b><span class="muted">Namen ändern und Zugänge sperren</span></button>' +
+        '<button class="tile" data-act="sub" data-sub="team"><b>Mitarbeiter</b><span class="muted">Namen, Arbeitstage und Zugänge verwalten</span></button>' +
         '<button class="tile" data-act="sub" data-sub="erinnerungen"><b>Erinnerungen</b><span class="muted">Wird später festgelegt</span></button>' +
         '<button class="tile" data-act="asstaff" data-v="1"><b>Mitarbeiter-Ansicht</b><span class="muted">So sehen deine Mitarbeiter die App</span></button>' +
         '<button class="tile" data-act="sub" data-sub="sicherung"><b>Datensicherung</b><span class="muted">Alle Daten als Datei auf deinen Computer sichern</span></button>' +
@@ -943,9 +945,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
         api('GET', 'time_entries?select=*,sites(name)&order=started_at.asc&employee_id=eq.' + S.zEmp + '&started_at=gte.' + from.toISOString() + '&started_at=lt.' + to.toISOString()),
         api('GET', 'leave_requests?select=from_date,to_date&status=eq.genehmigt&employee_id=eq.' + S.zEmp + '&from_date=lte.' + td + '&to_date=gte.' + fd),
         api('GET', 'sites?select=id,name&order=name.asc'),
-        loadPlanData()
+        loadPlanData(),
+        api('GET', 'leave_requests?select=*&employee_id=eq.' + S.zEmp + '&order=from_date.desc&limit=40')
       ]);
-    }).then(function (r) { S.d.entries = r[0]; S.d.leave = r[1]; S.d.sites = r[2]; });
+    }).then(function (r) { S.d.entries = r[0]; S.d.leave = r[1]; S.d.sites = r[2]; S.d.zleave = r[4]; });
   }
   function zDays() {
     var p = S.month.split('-'), y = +p[0], m = +p[1], last = new Date(y, m, 0).getDate(), first = (new Date(y, m - 1, 1).getDay() + 6) % 7, out = [];
@@ -959,6 +962,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     return { first: first, days: out };
   }
   function viewStundenChef() {
+    if (!S.d.zleave) S.d.zleave = [];
     var zs = S.zEmp, staff = (S.d.staff || []).filter(function (u) { return u.active !== false; });
     var emp = staff.filter(function (u) { return u.id === zs; })[0], ents = S.d.entries || [], sel = S.zSel || {};
     var h = '<h2>Stundenzettel' + (emp ? ' ' + esc(emp.name || '') : '') + '</h2>' +
@@ -1003,7 +1007,21 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
         '<button class="link" data-act="zedit" data-id="' + esc(e.id) + '">ändern</button> <button class="link bad" data-act="zdel" data-id="' + esc(e.id) + '">löschen</button>';
       return '<tr><td><b>' + WD[dt.getDay()] + ' ' + pad(dt.getDate()) + '.</b></td><td>' + fmtTime(e.started_at) + '–' + (e.ended_at ? fmtTime(e.ended_at) : '<span class="pill warn">läuft</span>') + '</td><td>' + (e.sites ? esc(e.sites.name) : (plannedFor(e.employee_id, isoDate(dt)).length ? '<span title="laut Besetzung">' + esc(plannedFor(e.employee_id, isoDate(dt)).join(', ')) + '</span>' : '–')) + '</td><td>' + (n.pause ? n.pause + '′' : '–') + '</td><td><b>' + (e.ended_at ? hmShort(n.net) : '–') + '</b></td><td class="r">' + act + '</td></tr>';
     }).join('') + '</tbody></table>' : '<div class="empty">Noch keine Einträge in diesem Monat.</div>';
-    return h + '</div>';
+    h += '</div>';
+    var yr = +S.month.slice(0, 4), zl = S.d.zleave || [], taken = 0;
+    zl.forEach(function (l) { if (l.status === 'genehmigt') taken += lvDays(l.from_date, l.to_date, yr); });
+    h += '<div class="card"><div class="row" style="align-items:center"><h3>Urlaub ' + yr + '</h3><button class="btn small ghost" data-act="tab" data-tab="urlaub">Zur Urlaubsverwaltung</button></div>' +
+      '<p class="muted">Genehmigte Urlaubstage in ' + yr + ': <b>' + taken + '</b> (Mo–Fr ohne Feiertage)</p>';
+    h += zl.length ? '<table class="ztab"><thead><tr><th>Zeitraum</th><th>Werktage</th><th>Status</th></tr></thead><tbody>' + zl.map(function (l) {
+      var st = l.status === 'genehmigt' ? '<span class="pill ok">genehmigt</span>' : (l.status === 'beantragt' ? '<span class="pill warn">beantragt</span>' : '<span class="pill bad">' + esc(l.status || '') + '</span>');
+      return '<tr><td>' + shortDate(l.from_date) + (l.to_date !== l.from_date ? ' – ' + shortDate(l.to_date) : '') + '</td><td>' + lvDays(l.from_date, l.to_date, 0) + '</td><td>' + st + '</td></tr>';
+    }).join('') + '</tbody></table>' : '<div class="empty">Noch kein Urlaub eingetragen.</div>';
+    return '<div class="zwrap">' + h + '</div></div>';
+  }
+  function lvDays(f, t, yr) {
+    var d = new Date(f + 'T12:00:00'), e = new Date(t + 'T12:00:00'), n = 0;
+    while (d <= e) { var ds = isoDate(d), wd = (d.getDay() + 6) % 7; if (wd < 5 && !holiday(ds) && (!yr || +ds.slice(0, 4) === yr)) n++; d.setDate(d.getDate() + 1); }
+    return n;
   }
   function zPauseState() {
     var pe = $('z-pause'), a = $('z-start'), b = $('z-end'); if (!pe || !a || !b) return;
@@ -2237,20 +2255,33 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   var WDN = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
   function workDays(p) { return (p && p.work_days && p.work_days.length) ? p.work_days : [0, 1, 2, 3, 4, 5, 6]; }
   function wdOf(ds) { return (new Date(ds + 'T12:00:00').getDay() + 6) % 7; }
-  function loadTeam() { return api('GET', 'profiles?select=*&order=name.asc').then(function (r) { S.d.staff = r; }); }
+  function loadTeam() {
+    var y = new Date().getFullYear();
+    return Promise.all([
+      api('GET', 'profiles?select=*&order=name.asc'),
+      api('GET', 'leave_requests?select=employee_id,from_date,to_date&status=eq.genehmigt&to_date=gte.' + y + '-01-01&from_date=lte.' + y + '-12-31').catch(function () { return []; })
+    ]).then(function (r) { S.d.staff = r[0]; S.d.tleave = r[1]; });
+  }
   function viewTeam() {
-    var h = '<h2>Team</h2><p class="muted">Neue Mitarbeiter legst du in Supabase unter Authentication → Users an. Danach erscheinen sie hier und du kannst den Namen ändern.</p>';
-    (S.d.staff || []).forEach(function (p) {
-      var me = p.id === S.profile.id;
-      h += '<div class="card"><div class="row"><span class="pill">' + (p.role === 'chef' ? 'Chef' : 'Mitarbeiter') + '</span>' + (p.active ? '<span class="pill ok">aktiv</span>' : '<span class="pill bad">gesperrt</span>') + '</div>' +
-        '<label class="f" for="tn-' + esc(p.id) + '">Name</label><input type="text" id="tn-' + esc(p.id) + '" value="' + esc(p.name) + '">' +
-        '<label class="f">Arbeitstage</label><div class="wdays">' + ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(function (n, i) {
-          return '<button type="button" class="btn small ' + (workDays(p).indexOf(i) >= 0 ? '' : 'ghost') + '" data-act="wdtoggle" data-id="' + esc(p.id) + '" data-d="' + i + '" aria-pressed="' + (workDays(p).indexOf(i) >= 0) + '">' + n + '</button>';
-        }).join('') + '</div>' +
-        '<div class="actions"><button class="btn small" data-act="savename" data-id="' + esc(p.id) + '">Name speichern</button>' +
-        (me ? '' : '<button class="btn small ' + (p.active ? 'danger' : 'ghost') + '" data-act="toggleactive" data-id="' + esc(p.id) + '" data-on="' + (p.active ? '0' : '1') + '">' + (p.active ? 'Zugang sperren' : 'Zugang freigeben') + '</button>') + '</div></div>';
+    var y = new Date().getFullYear(), list = S.d.staff || [], lv = S.d.tleave || [];
+    var h = '<h2>Mitarbeiter</h2><p class="muted">Neue Mitarbeiter legst du in Supabase unter Authentication → Users an. Danach erscheinen sie hier und du kannst Namen und Arbeitstage ändern.</p>';
+    h += '<div class="card" style="overflow-x:auto"><h3>Alle (' + list.length + ')</h3><table class="ztab"><thead><tr><th>Mitarbeiter</th><th>Rolle</th><th>Arbeitstage</th><th>Urlaub ' + y + '</th><th>Status</th><th></th></tr></thead><tbody>';
+    list.forEach(function (p) {
+      var me = p.id === S.profile.id, wd = workDays(p), open = S.tEdit === p.id;
+      var taken = 0; lv.forEach(function (l) { if (l.employee_id === p.id) taken += lvDays(l.from_date, l.to_date, y); });
+      var wds = wd.length === 7 ? 'Mo–So' : (wd.length === 5 && wd.join() === '0,1,2,3,4' ? 'Mo–Fr' : wd.map(function (i) { return ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][i]; }).join(', '));
+      h += '<tr><td><b>' + esc(p.name || 'Ohne Namen') + '</b></td><td>' + (p.role === 'chef' ? 'Chef' : 'Mitarbeiter') + '</td><td>' + esc(wds) + '</td><td>' + taken + ' Tage</td><td>' + (p.active ? '<span class="pill ok">aktiv</span>' : '<span class="pill bad">gesperrt</span>') + '</td>' +
+        '<td class="r"><button class="link" data-act="tedit" data-id="' + esc(p.id) + '">' + (open ? 'Schließen' : 'Bearbeiten') + '</button></td></tr>';
+      if (open) {
+        h += '<tr><td colspan="6" style="background:var(--tint)"><label class="f" for="tn-' + esc(p.id) + '">Name</label><input type="text" id="tn-' + esc(p.id) + '" value="' + esc(p.name) + '">' +
+          '<label class="f">Arbeitstage</label><div class="wdays">' + ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(function (n, i) {
+            return '<button type="button" class="btn small ' + (wd.indexOf(i) >= 0 ? '' : 'ghost') + '" data-act="wdtoggle" data-id="' + esc(p.id) + '" data-d="' + i + '" aria-pressed="' + (wd.indexOf(i) >= 0) + '">' + n + '</button>';
+          }).join('') + '</div>' +
+          '<div class="actions"><button class="btn small" data-act="savename" data-id="' + esc(p.id) + '">Name speichern</button>' +
+          (me ? '' : '<button class="btn small ' + (p.active ? 'danger' : 'ghost') + '" data-act="toggleactive" data-id="' + esc(p.id) + '" data-on="' + (p.active ? '0' : '1') + '">' + (p.active ? 'Zugang sperren' : 'Zugang freigeben') + '</button>') + '</div></td></tr>';
+      }
     });
-    return h;
+    return h + '</tbody></table></div>';
   }
 
   /* ---------- Klicks und Eingaben ---------- */
@@ -2267,6 +2298,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       return;
     }
     if (a === 'logout') { logout(''); return; }
+    if (a === 'tedit') { S.tEdit = S.tEdit === id ? null : id; rerender(); return; }
     if (a === 'zday') { S.zSel = S.zSel || {}; var dd = b.getAttribute('data-day'); if (S.zSel[dd]) delete S.zSel[dd]; else S.zSel[dd] = 1; S.zEdit = null; var zs0 = { st: ($('z-start') || {}).value, en: ($('z-end') || {}).value, pa: ($('z-pause') || {}).value, si: ($('z-site') || {}).value }; rerender(); if ($('z-start')) { $('z-start').value = zs0.st || ''; $('z-end').value = zs0.en || ''; $('z-pause').value = zs0.pa || ''; $('z-site').value = zs0.si || ''; } return; }
     if (a === 'zclear') { S.zSel = {}; S.zEdit = null; rerender(); return; }
     if (a === 'zsave') { zSave(); return; }
