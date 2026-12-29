@@ -224,6 +224,11 @@ body.bp .strip{display:none}
 main{padding-bottom:40px}
 }
 body.wide .rt .sl{min-width:170px;max-width:170px}
+.obsec{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.oblab{font-size:.72rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.obkv{display:grid;grid-template-columns:minmax(120px,220px) 1fr;gap:4px 14px;font-size:.92rem}
+.obit{padding:6px 0;border-bottom:1px dashed var(--line);font-size:.92rem}
+.obit:last-child{border-bottom:0}
 .rt.wk td,.rt.wk th{min-width:110px;height:48px}
 .rt.tg td.tl,.rt.tg th.tl{text-align:left;padding:8px 10px;white-space:normal;vertical-align:top;height:auto;min-width:160px;font-size:.84rem;line-height:1.35}
 .rt.tg td.tl .cb{display:flex;align-items:center;gap:6px}
@@ -2274,7 +2279,43 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   }
   function closeDoc() { var el = $('docview'); if (el) el.parentNode.removeChild(el); }
 
-  function loadObjekte() { return api('GET', 'sites?select=*&order=name.asc').then(function (r) { S.d.sites = r; }); }
+  function loadObjekte() {
+    return Promise.all([
+      api('GET', 'sites?select=*&order=name.asc'),
+      api('GET', 'plan_items?select=*&limit=3000').catch(function () { return []; }),
+      api('GET', 'site_contacts?select=*&limit=3000').catch(function () { return []; }),
+      api('GET', 'profiles?select=id,name,role,active&order=name.asc')
+    ]).then(function (r) {
+      S.d.sites = r[0]; S.d.staff = r[3]; S.d.opi = {}; S.d.opc = {};
+      r[1].forEach(function (it) { (S.d.opi[it.site_id] = S.d.opi[it.site_id] || []).push(it); });
+      r[2].forEach(function (c) { S.d.opc[c.site_id] = c; });
+    });
+  }
+  function obPlanHtml(sid) {
+    var items = ((S.d.opi || {})[sid] || []).slice().sort(function (a, b) { return (a.weekday == null ? 9 : a.weekday) - (b.weekday == null ? 9 : b.weekday); });
+    if (!items.length) return '';
+    var h = '<div class="obsec"><div class="oblab">Was wird wann gereinigt</div>';
+    items.forEach(function (it) {
+      var when = (it.weekday == null ? 'Kein fester Tag' : WDL[it.weekday]) + ' · ' + MODES[it.week_mode || 'jede'];
+      var who = it.employee_id ? empName(it.employee_id) : '';
+      var ex = bpExtras(it);
+      h += '<div class="obit"><div><b>' + esc(when) + '</b>' + (who ? ' <span class="pill">' + esc(who) + '</span>' : ' <span class="pill bad">nicht besetzt</span>') + '</div>' +
+        (it.tasks ? '<div>' + esc(it.tasks) + '</div>' : '') +
+        ex.map(function (x) { return '<div class="muted">' + esc(x) + '</div>'; }).join('') +
+        (it.remark ? '<div class="muted">Hinweis: ' + esc(it.remark) + '</div>' : '') + '</div>';
+    });
+    return h + '</div>';
+  }
+  function mailLink(v) {
+    if (!v) return '';
+    return String(v).split(/[;,\s]+/).filter(Boolean).map(function (m) { return /@/.test(m) ? '<a href="mailto:' + esc(m) + '">' + esc(m) + '</a>' : esc(m); }).join(', ');
+  }
+  function obContactHtml(sid) {
+    var c = (S.d.opc || {})[sid]; if (!c) return '';
+    var rows = [['Hausverwaltung / Auftraggeber', esc(c.client || '')], ['Ansprechpartner', esc(c.contact || '')], ['Telefon / Info', esc(c.info || '')], ['E-Mail Kommunikation', mailLink(c.email)], ['E-Mail Rechnung', mailLink(c.invoice_email)]].filter(function (r) { return r[1]; });
+    if (!rows.length) return '';
+    return '<div class="obsec"><div class="oblab">Hausverwaltung und Kontakt</div><div class="obkv">' + rows.map(function (r) { return '<span class="muted">' + r[0] + '</span><span>' + r[1] + '</span>'; }).join('') + '</div></div>';
+  }
   function viewObjekte() {
     var h = '<h2>Objekte</h2><div class="card">' +
       '<label class="f" for="ob-name" style="margin-top:0">Name</label><input type="text" id="ob-name" placeholder="z. B. Praxis Dr. Keller">' +
@@ -2286,12 +2327,20 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     h += sites.length ? sites.map(function (s) {
       var id = esc(s.id);
       if (S.editSite === s.id) {
+        var ec = (S.d.opc || {})[s.id] || {};
         return '<div class="card"><label class="f" for="se-name" style="margin-top:0">Name</label><input type="text" id="se-name" value="' + esc(s.name) + '">' +
           '<label class="f" for="se-addr">Adresse</label><input type="text" id="se-addr" value="' + esc(s.address || '') + '">' +
           '<label class="f" for="se-notes">Hinweise</label><textarea id="se-notes">' + esc(s.notes || '') + '</textarea>' +
+          '<label class="f" for="sc-client">Hausverwaltung / Auftraggeber</label><input type="text" id="sc-client" value="' + esc(ec.client || '') + '">' +
+          '<label class="f" for="sc-contact">Ansprechpartner</label><input type="text" id="sc-contact" value="' + esc(ec.contact || '') + '">' +
+          '<label class="f" for="sc-info">Telefon / Info</label><input type="text" id="sc-info" value="' + esc(ec.info || '') + '">' +
+          '<label class="f" for="sc-email">E-Mail für Kommunikation</label><input type="text" id="sc-email" value="' + esc(ec.email || '') + '">' +
+          '<label class="f" for="sc-inv">E-Mail für Rechnungen</label><input type="text" id="sc-inv" value="' + esc(ec.invoice_email || '') + '">' +
           '<div class="actions"><button class="btn small" data-act="sitesave" data-id="' + id + '">Speichern</button><button class="btn small ghost" data-act="sitecancel">Abbrechen</button></div></div>';
       }
-      return '<div class="card sitem" data-s="' + esc((s.notes || '')) + '"><b>' + esc(s.name) + '</b><div class="muted">' + esc(s.address || '') + '</div>' + (s.notes ? '<p class="muted" style="margin:6px 0 0">' + esc(s.notes) + '</p>' : '') +
+      var sc = (S.d.opc || {})[s.id] || {}, sp = ((S.d.opi || {})[s.id] || []).map(function (i) { return (i.tasks || '') + ' ' + (i.monthly || '') + ' ' + (i.quarterly || ''); }).join(' ');
+      return '<div class="card sitem" data-s="' + esc([s.notes, sc.client, sc.contact, sc.email, sc.invoice_email, sc.info, sp].filter(Boolean).join(' ')) + '"><b>' + esc(s.name) + '</b><div class="muted">' + esc(s.address || '') + '</div>' + (s.notes ? '<p class="muted" style="margin:6px 0 0">' + esc(s.notes) + '</p>' : '') +
+        obContactHtml(s.id) + obPlanHtml(s.id) +
         '<div class="actions"><button class="btn small ghost" data-act="sitedit" data-id="' + id + '">Bearbeiten</button>' +
         (S.confirmSite === s.id
           ? '<button class="btn small danger" data-act="sitedel" data-id="' + id + '">Wirklich löschen</button><button class="btn small ghost" data-act="sitedelno">Abbrechen</button>'
@@ -2308,7 +2357,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   function saveSite(id) {
     var name = $('se-name').value.trim();
     if (!name) { toast('Bitte einen Namen eingeben.', true); return; }
+    var cb = { client: $('sc-client').value.trim() || null, contact: $('sc-contact').value.trim() || null, info: $('sc-info').value.trim() || null, email: $('sc-email').value.trim() || null, invoice_email: $('sc-inv').value.trim() || null };
+    var has = (S.d.opc || {})[id], anyC = Object.keys(cb).some(function (k) { return cb[k]; });
     api('PATCH', 'sites?id=eq.' + id, { name: name, address: $('se-addr').value.trim() || null, notes: $('se-notes').value.trim() || null })
+      .then(function () {
+        if (has) return api('PATCH', 'site_contacts?site_id=eq.' + id, cb);
+        if (anyC) { cb.site_id = id; return api('POST', 'site_contacts', cb); }
+      })
       .then(function () { toast('Objekt gespeichert.'); S.editSite = null; loadView(); }).catch(function (e) { toast(e.message, true); });
   }
   function delSite(id) {
