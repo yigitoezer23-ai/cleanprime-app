@@ -170,6 +170,23 @@ input.srch{width:100%;font:16px var(--font);padding:11px 12px;border:1px solid v
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:.76rem;color:var(--muted);align-items:center}
 .legend span{display:inline-flex;align-items:center;gap:4px}
 body.bp .strip{display:none}
+.desk{display:none}
+@media (min-width:900px){
+.desk{display:flex}
+.topbar .wrap{max-width:none;padding-left:28px;padding-right:28px}
+.hmid{gap:14px;align-items:baseline;color:var(--muted);font-size:.92rem;flex:1;justify-content:center;flex-wrap:wrap}
+.hmid b{font-size:1.25rem;color:var(--head);font-variant-numeric:tabular-nums}
+.tnav{background:var(--surface);border-bottom:1px solid var(--line);padding:0 28px;justify-content:center;gap:2px;flex-wrap:wrap}
+.tnav button{border:0;background:none;color:var(--muted);font:600 .9rem var(--font);padding:12px 14px 9px;cursor:pointer;border-bottom:3px solid transparent;border-radius:8px 8px 0 0}
+.tnav button:hover{color:var(--head);background:var(--tint)}
+.tnav button[aria-current="page"]{color:var(--head);background:var(--tint);border-bottom-color:var(--blue)}
+.tnav .ic{font-size:1rem}
+.tnav{flex-wrap:nowrap;overflow-x:auto}
+.tnav button{white-space:nowrap;padding-left:10px;padding-right:10px;font-size:.86rem}
+#nav,.strip,.backrow{display:none}
+.wrap.content{max-width:none;padding-left:28px;padding-right:28px}
+main{padding-bottom:40px}
+}
 body.wide .rt .sl{min-width:170px;max-width:170px}
 @media (min-width:800px){body.wide .rt{width:100%}body.wide .rt th,body.wide .rt td{min-width:30px}}
 @media (min-width:800px){body.wide .wrap{max-width:none;padding-left:28px;padding-right:28px}body.wide .rwrap{max-height:78vh}}
@@ -419,15 +436,28 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     $('app').innerHTML =
       '<div class="topbar"><div class="wrap">' +
       '<img src="' + LOGO + '" alt="CleanPrime">' +
+      '<div class="hmid desk"><b id="hclock"></b><span id="hdate"></span><span id="hwx"></span></div>' +
       '<div class="who"><b>' + esc(p.name || 'Ohne Namen') + '</b><span class="muted">' + (isChef() ? 'Chef' : 'Mitarbeiter') + '</span> · <button class="link" data-act="theme" id="themebtn">' + themeLabel() + '</button> · <button class="link" data-act="logout">Abmelden</button></div>' +
       '</div></div>' +
-      '<div class="wrap">' +
+      '<nav class="tnav desk" id="tnav" aria-label="Menü"></nav>' +
+      '<div class="wrap content">' +
       '<div class="strip"><div><div class="time" id="clock">--:--</div><div class="date" id="datum"></div></div><div class="wx" id="wx"></div></div>' +
       '<main id="main"></main></div>' +
       '<nav class="nav" id="nav" aria-label="Hauptmenü"></nav>';
     drawNav(); tick(); loadWeather();
   }
+  function topItems() {
+    if (isChef()) return [['tab', 'heute', '', '🏠', 'Heute'], ['tab', 'plan', '', '📋', 'Plan'], ['tab', 'kalender', '', '📅', 'Kalender'], ['sub', 'mehr', 'besetzung', '🗓️', 'Besetzung'], ['tab', 'urlaub', '', '🌴', 'Urlaub'],
+      ['sub', 'mehr', 'angebote', '📝', 'Angebote'], ['sub', 'mehr', 'rechnungen', '🧾', 'Rechnungen'], ['sub', 'mehr', 'besichtigungen', '🔍', 'Besichtigungen'], ['tab', 'stunden', '', '⏱️', 'Stunden'],
+      ['sub', 'mehr', 'fotos', '📷', 'Fotos'], ['sub', 'mehr', 'objekte', '🏢', 'Objekte'], ['sub', 'mehr', 'team', '👥', 'Team']];
+    return [['tab', 'heute', '', '🏠', 'Heute'], ['tab', 'woche', '', '📋', 'Woche'], ['tab', 'stunden', '', '⏱️', 'Stunden'], ['tab', 'urlaub', '', '🌴', 'Urlaub'], ['tab', 'fotos', '', '📷', 'Fotos']];
+  }
   function drawNav() {
+    var tn = $('tnav');
+    if (tn) tn.innerHTML = topItems().map(function (t) {
+      var on = t[0] === 'tab' ? S.tab === t[1] : (S.tab === 'mehr' && S.sub === t[2]);
+      return '<button data-act="' + t[0] + '"' + (t[0] === 'tab' ? ' data-tab="' + t[1] + '"' : ' data-sub="' + t[2] + '"') + (on ? ' aria-current="page"' : '') + '><span class="ic">' + t[3] + '</span> ' + t[4] + '</button>';
+    }).join('');
     $('nav').innerHTML = tabsFor().map(function (t) {
       return '<button data-act="tab" data-tab="' + t[0] + '"' + ((S.tab === t[0] || (t[0] === 'mehr' && isChef() && S.tab === 'stunden')) ? ' aria-current="page"' : '') + '>' + t[1] + '</button>';
     }).join('');
@@ -435,6 +465,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   function tick() {
     var n = new Date(), c = $('clock');
     if (c) c.textContent = pad(n.getHours()) + ':' + pad(n.getMinutes());
+    var hc = $('hclock'); if (hc) hc.textContent = pad(n.getHours()) + ':' + pad(n.getMinutes());
+    var hd = $('hdate'); if (hd) hd.textContent = n.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     var d = $('datum');
     if (d) d.textContent = n.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     var t = $('timer');
@@ -459,12 +491,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   function loadWeather() {
     var el = $('wx'); if (!el) return;
     var c = null; try { c = JSON.parse(localStorage.getItem('cp_geo') || 'null'); } catch (e) {}
-    if (!c) { el.innerHTML = '<button class="link" data-act="wx">Wetter anzeigen</button>'; return; }
+    var hw = $('hwx');
+    if (!c) { el.innerHTML = '<button class="link" data-act="wx">Wetter anzeigen</button>'; if (hw) hw.innerHTML = '<button class="link" data-act="wx">Wetter anzeigen</button>'; return; }
     fetch('https://api.open-meteo.com/v1/forecast?latitude=' + c.lat + '&longitude=' + c.lon + '&current=temperature_2m,weather_code&timezone=auto')
       .then(function (r) { return r.json(); })
       .then(function (j) {
         var cur = j.current; if (!cur) throw new Error('x');
         el.innerHTML = '<b>' + Math.round(cur.temperature_2m) + ' °C</b><br>' + esc(weatherText(cur.weather_code));
+        if (hw) hw.textContent = Math.round(cur.temperature_2m) + ' °C · ' + weatherText(cur.weather_code);
       }).catch(function () { el.textContent = 'Wetter nicht verfügbar'; });
   }
   function enableWeather() {
@@ -560,7 +594,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     }
     return '';
   }
-  function backBtn() { return '<div style="margin-top:14px"><button class="link" data-act="sub" data-sub="">‹ Zurück zu Mehr</button></div>'; }
+  function backBtn() { return '<div class="backrow" style="margin-top:14px"><button class="link" data-act="sub" data-sub="">‹ Zurück zu Mehr</button></div>'; }
 
   /* ---------- Einsätze: Heute und Plan ---------- */
   function sortTasks(j) { (j.job_tasks || []).sort(function (a, b) { return a.sort - b.sort; }); return j; }
