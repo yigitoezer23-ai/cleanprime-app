@@ -224,6 +224,9 @@ body.bp .strip{display:none}
 main{padding-bottom:40px}
 }
 body.wide .rt .sl{min-width:170px;max-width:170px}
+.rt.wk td,.rt.wk th{min-width:110px;height:48px}
+.rt.wk .cb{display:flex;align-items:center;justify-content:center;gap:6px;width:100%}
+.rt.wk .cn{font-size:.78rem;font-weight:600}
 @media (min-width:800px){body.wide .rt{width:100%}body.wide .rt th,body.wide .rt td{min-width:30px}}
 @media (min-width:800px){body.wide .wrap{max-width:none;padding-left:28px;padding-right:28px}body.wide .rwrap{max-height:78vh}}
 .rt th,.rt td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:0;text-align:center;min-width:36px;height:36px;color:var(--ink);font-weight:400}
@@ -598,7 +601,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   function syncWide() {
     var bp = S.tab === 'mehr' && S.sub === 'besetzung';
     document.body.classList.toggle('bp', bp);
-    document.body.classList.toggle('wide', bp && S.bp.v === 'kalender');
+    document.body.classList.toggle('wide', bp && (S.bp.v === 'kalender' || S.bp.v === 'woche'));
   }
   function applyFilter() {
     zPauseState();
@@ -1798,10 +1801,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     }).join('');
   }
   function bpHead() {
-    var b = S.bp, on = (b.v === 'kalender' || b.v === 'monat') ? 'kalender' : (b.v === 'woche' || b.v === 'tag') ? 'woche' : '';
+    var b = S.bp, on = (b.v === 'kalender' || b.v === 'monat') ? 'kalender' : (b.v === 'woche') ? 'woche' : (b.v === 'tag') ? 'tag' : '';
     function btn(v, t) { return '<button class="btn small' + (on === v ? '' : ' ghost') + '" data-act="bpview" data-v="' + v + '">' + t + '</button>'; }
     return '<div class="row" style="margin-top:22px;align-items:center"><h3 style="font-size:1.15rem">Besetzungsplan</h3>' + (b.v === 'zuteilung' ? '' : '<button class="btn small ghost" data-act="bpview" data-v="zuteilung">Objekte &amp; Zuteilung</button>') + '</div>' +
-      '<div class="actions">' + btn('kalender', 'Kalender') + btn('woche', 'Wochenliste') + '</div>';
+      '<div class="actions">' + btn('kalender', 'Kalender') + btn('woche', 'Woche') + btn('tag', 'Tag') + '</div>';
   }
   function bpNav(label) {
     return '<div class="row" style="margin-top:14px;align-items:center"><button class="btn small ghost" data-act="bpprev">‹</button><b style="text-align:center">' + label + '</b><button class="btn small ghost" data-act="bpnext">›</button></div>' +
@@ -1814,6 +1817,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     }
     if (b.v === 'zuteilung') return h + bpZuteilung();
     if (b.v === 'kalender') return h + bpRaster();
+    if (b.v === 'woche') {
+      var anyW = 0; for (var wi = 0; wi < 7; wi++) anyW += bpDay(isoDate(addDays(new Date(b.week + 'T12:00:00'), wi))).length;
+      return h + bpRaster() + (anyW ? '<button class="btn full" data-act="bpgen" data-scope="woche">Einsätze für diese Woche anlegen</button><p class="muted">Die Einsätze erscheinen dann bei deinen Mitarbeitern unter „Heute“ und „Woche“, mit Checkliste. Schon vorhandene Einsätze, Urlaubstage und Ruhetage werden übersprungen.</p>' : '');
+    }
     if (!(S.d.bp || []).length) return h + '<div class="empty" style="margin-top:12px">Noch kein Stammplan. Gehe auf „Zuteilung“ und importiere deine Liste oder lege Einträge an.</div><div class="actions"><button class="btn small" data-act="bpview" data-v="zuteilung">Zur Zuteilung</button></div>';
     if (b.v === 'monat') {
       var y = +b.month.slice(0, 4), m = +b.month.slice(5) - 1, r = bpRange(), today = isoDate(new Date());
@@ -1855,7 +1862,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     var ini = w.length > 1 ? (w[0][0] + w[1][0]) : nm.slice(0, 2);
     return '<span class="chip' + (ers ? ' ers' : '') + '" style="background:hsl(' + ((empIdx(id) * 67 + 210) % 360) + ',48%,38%)" title="' + esc(nm) + '">' + esc(ini) + '</span>';
   }
-  function bpCellHtml(it, ds) {
+  function bpCellHtml(it, ds, wk) {
     if (!bpActive(it, ds)) return '';
     var o = bpOv(it, ds), inner;
     if (o && o.kind === 'ausfall') inner = '<span class="cmark">–</span>';
@@ -1866,7 +1873,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       else if (onLeave(e, ds)) inner = '<span class="cmark u">U</span>';
       else if (leaveAsked(e, ds)) inner = empChip(e, o) + '<span class="cmark u">U?</span>';
       else if (offDay(e, ds)) inner = '<span class="cmark u">!</span>';
-      else inner = empChip(e, o && o.kind === 'ersatz');
+      else inner = empChip(e, o && o.kind === 'ersatz') + (wk ? '<span class="cn">' + esc((empName(e).split(' ')[0] || '')) + '</span>' : '');
       if (hasJob(it, ds)) inner += '<i class="ok">✓</i>';
     }
     return '<button class="cb" data-act="bpcell" data-i="' + esc(it.id) + '" data-d="' + ds + '">' + inner + '</button>';
@@ -1876,7 +1883,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     var h = '';
     if (!list.length) return '<div class="empty" style="margin-top:12px">Noch kein Stammplan. Gehe auf „Zuteilung“ und importiere deine Liste.</div><div class="actions"><button class="btn small" data-act="bpview" data-v="zuteilung">Zur Zuteilung</button></div>';
     var days = [], label;
-    if (b.rs === 'woche') {
+    var wk = b.v === 'woche';
+    if (wk) {
       for (var i = 0; i < 7; i++) days.push(isoDate(addDays(new Date(b.week + 'T12:00:00'), i)));
       label = 'KW ' + isoWeek(b.week) + ' · ' + deDate(b.week).slice(0, 6) + ' – ' + deDate(weekEnd(b.week));
     } else {
@@ -1890,7 +1898,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (b.cell) h += bpCellPanel();
     if (b.rowp) h += bpRowPanel();
     var today = isoDate(new Date());
-    h += '<div class="rwrap"><table class="rt"><thead><tr><th class="sl">Objekt</th>' + days.map(function (ds) {
+    h += '<div class="rwrap"><table class="rt' + (wk ? ' wk' : '') + '"><thead><tr><th class="sl">Objekt</th>' + days.map(function (ds) {
       var wd = wdOf(ds), hol = holiday(ds);
       return '<th class="' + (wd > 4 ? 'we ' : '') + (hol ? 'hol ' : '') + (ds === today ? 'tod' : '') + '" title="' + esc(hol) + '"><button class="hb" data-act="bpday" data-d="' + ds + '">' + WDN[wd] + '<br><b>' + (+ds.slice(8)) + '</b></button></th>';
     }).join('') + '</tr></thead><tbody>';
@@ -1900,7 +1908,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       h += '<tr class="gh"><td class="sl">' + WDL[w] + ' · ' + its.length + '</td><td colspan="' + days.length + '"></td></tr>';
       its.forEach(function (it) {
         h += '<tr><td class="sl"><button class="rl" data-act="bprow" data-i="' + esc(it.id) + '"><b>' + esc(bpName(it)) + '</b><br><span class="muted">' + esc(it.employee_id ? empName(it.employee_id) : 'nicht besetzt') + (it.week_mode !== 'jede' ? ' · ' + (it.week_mode === 'gerade' ? 'gerade KW' : 'ungerade KW') : '') + '</span></button></td>' +
-          days.map(function (ds) { var wd = wdOf(ds); return '<td class="' + (wd > 4 ? 'we ' : '') + (holiday(ds) ? 'hol' : '') + '">' + bpCellHtml(it, ds) + '</td>'; }).join('') + '</tr>';
+          days.map(function (ds) { var wd = wdOf(ds); return '<td class="' + (wd > 4 ? 'we ' : '') + (holiday(ds) ? 'hol' : '') + '">' + bpCellHtml(it, ds, wk) + '</td>'; }).join('') + '</tr>';
       });
     }
     h += '</tbody></table></div>';
@@ -2477,7 +2485,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (a === 'qdelask') { S.confirmQ = id; rerender(); return; }
     if (a === 'qdelno') { S.confirmQ = null; rerender(); return; }
     if (a === 'qdel') { api('DELETE', 'quotes?id=eq.' + id).then(function () { S.confirmQ = null; toast('Angebot gelöscht.'); loadView(); }).catch(function (e) { toast(e.message, true); }); return; }
-    if (a === 'bpview') { S.bp.v = b.getAttribute('data-v'); S.bp.form = null; S.bp.confirm = null; S.bp.cell = null; S.bp.rowp = null; loadView(); return; }
+    if (a === 'bpview') {
+      var nv = b.getAttribute('data-v'), ov = S.bp.v, tdy = isoDate(new Date());
+      if (nv === 'tag') { S.bp.day = (ov === 'woche' && !(tdy >= S.bp.week && tdy <= weekEnd(S.bp.week))) ? S.bp.week : ((ov === 'woche') ? tdy : (S.bp.day || tdy)); }
+      if (nv === 'woche' && ov === 'tag') S.bp.week = isoDate(mondayOf(new Date(S.bp.day + 'T12:00:00')));
+      S.bp.v = nv; S.bp.form = null; S.bp.confirm = null; S.bp.cell = null; S.bp.rowp = null; loadView(); return; }
     if (a === 'bprow') { S.bp.rowp = b.getAttribute('data-i'); S.bp.cell = null; rerender(); var pn = document.querySelector('#main .card[style*="--blue"]'); if (pn) pn.scrollIntoView({ block: 'center' }); return; }
     if (a === 'bprowx') { S.bp.rowp = null; rerender(); return; }
     if (a === 'bprowsave') {
