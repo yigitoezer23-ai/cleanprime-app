@@ -225,6 +225,10 @@ main{padding-bottom:40px}
 }
 body.wide .rt .sl{min-width:170px;max-width:170px}
 .rt.wk td,.rt.wk th{min-width:110px;height:48px}
+.rt.tg td.tl,.rt.tg th.tl{text-align:left;padding:8px 10px;white-space:normal;vertical-align:top;height:auto;min-width:160px;font-size:.84rem;line-height:1.35}
+.rt.tg td.tl .cb{display:flex;align-items:center;gap:6px}
+.rt.tg .cn{font-weight:600}
+.rt.tg .pill{margin-right:4px}
 .rt.wk .cb{display:flex;align-items:center;justify-content:center;gap:6px;width:100%}
 .rt.wk .cn{font-size:.78rem;font-weight:600}
 @media (min-width:800px){body.wide .rt{width:100%}body.wide .rt th,body.wide .rt td{min-width:30px}}
@@ -601,7 +605,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   function syncWide() {
     var bp = S.tab === 'mehr' && S.sub === 'besetzung';
     document.body.classList.toggle('bp', bp);
-    document.body.classList.toggle('wide', bp && (S.bp.v === 'kalender' || S.bp.v === 'woche'));
+    document.body.classList.toggle('wide', bp && (S.bp.v === 'kalender' || S.bp.v === 'woche' || S.bp.v === 'tag'));
   }
   function applyFilter() {
     zPauseState();
@@ -1834,13 +1838,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       }
       return h + '</div><p class="muted" style="margin-top:10px"><span class="dot ok" style="display:inline-block;width:8px;height:8px;border-radius:50%"></span> alles besetzt &nbsp; <span class="dot warn" style="display:inline-block;width:8px;height:8px;border-radius:50%"></span> Urlaub oder Ruhetag &nbsp; <span class="dot bad" style="display:inline-block;width:8px;height:8px;border-radius:50%"></span> nicht besetzt. Tippe auf einen Tag.</p>';
     }
-    if (b.v === 'tag') {
-      var its2 = bpDay(b.day);
-      h += bpNav(new Date(b.day + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + ' · KW ' + isoWeek(b.day));
-      h += '<div class="card" style="margin-top:10px">' + (its2.length ? bpGroups(its2, b.day, true) : '<div class="muted">An diesem Tag ist nichts geplant.</div>') + '</div>';
-      if (its2.length) h += '<button class="btn full" data-act="bpgen" data-scope="tag">Einsätze für diesen Tag anlegen</button><p class="muted">Die App legt die Einsätze mit Checkliste für die zugeteilten Mitarbeiter an. Schon vorhandene Einsätze werden nicht doppelt angelegt.</p>';
-      return h;
-    }
+    if (b.v === 'tag') return h + bpTagGrid();
     h += bpNav('KW ' + isoWeek(b.week) + ' · ' + deDate(b.week).slice(0, 6) + ' – ' + deDate(weekEnd(b.week)));
     var any = 0;
     for (var i = 0; i < 7; i++) {
@@ -1913,6 +1911,32 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     }
     h += '</tbody></table></div>';
     h += '<p class="muted">Tippe auf ein Feld für Ersatz oder Ausfall, auf den Objektnamen für den festen Mitarbeiter, auf einen Tag für die Tagesansicht.</p>';
+    return h;
+  }
+  function bpTagGrid() {
+    var b = S.bp, ds = b.day, its = bpDay(ds), h = '';
+    h += bpNav(new Date(ds + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + ' · KW ' + isoWeek(ds) + (holiday(ds) ? ' · ' + esc(holiday(ds)) : ''));
+    if (!its.length) return h + '<div class="card" style="margin-top:10px"><div class="muted">An diesem Tag ist nichts geplant.</div></div>';
+    h += bpLegend(its);
+    if (S.d.bpoErr) h += '<div class="empty" style="margin-top:10px">Für Ersatz und Ausfall fehlt noch eine Tabelle in Supabase. Die Übersicht funktioniert trotzdem.</div>';
+    if (b.cell) h += bpCellPanel();
+    if (b.rowp) h += bpRowPanel();
+    var g = {}, order = [];
+    its.forEach(function (it) { var k = bpEmp(it, ds) || '_'; if (!g[k]) { g[k] = []; order.push(k); } g[k].push(it); });
+    order.sort(function (x, y) { return x === '_' ? -1 : y === '_' ? 1 : empName(x).localeCompare(empName(y), 'de'); });
+    h += '<div class="rwrap"><table class="rt tg"><thead><tr><th class="sl">Objekt</th><th class="tl">Mitarbeiter</th><th class="tl">Aufgaben</th><th class="tl">Zusatzarbeiten / Hinweis</th><th class="tl">Kontakt</th><th class="tl">Status</th></tr></thead><tbody>';
+    order.forEach(function (k) {
+      var lv = k !== '_' && onLeave(k, ds) ? ' · Urlaub' : '';
+      h += '<tr class="gh"><td class="sl">' + (k === '_' ? 'Nicht besetzt' : esc(empName(k) || 'Unbekannt')) + ' · ' + g[k].length + lv + '</td><td colspan="5"></td></tr>';
+      g[k].forEach(function (it) {
+        var ex = bpExtras(it).slice(); if (it.remark) ex.push('Hinweis: ' + it.remark);
+        var c = (S.d.bpc || {})[it.site_id], cl = c ? [c.client, c.contact, c.info, c.email].filter(Boolean).join(' · ') : '';
+        h += '<tr><td class="sl"><button class="rl" data-act="bprow" data-i="' + esc(it.id) + '"><b>' + esc(bpName(it)) + '</b>' + (it.week_mode !== 'jede' ? '<br><span class="muted">' + (it.week_mode === 'gerade' ? 'gerade KW' : 'ungerade KW') + '</span>' : '') + '</button></td>' +
+          '<td class="tl">' + bpCellHtml(it, ds, true) + '</td><td class="tl">' + esc(it.tasks || '') + '</td><td class="tl">' + ex.map(esc).join('<br>') + '</td><td class="tl">' + esc(cl) + '</td><td class="tl">' + bpFlags(it, ds) + '</td></tr>';
+      });
+    });
+    h += '</tbody></table></div><p class="muted">Tippe auf das Mitarbeiter-Feld für Ersatz oder Ausfall, auf den Objektnamen für den festen Mitarbeiter.</p>';
+    h += '<button class="btn full" data-act="bpgen" data-scope="tag">Einsätze für diesen Tag anlegen</button><p class="muted">Die App legt die Einsätze mit Checkliste für die zugeteilten Mitarbeiter an. Schon vorhandene Einsätze werden nicht doppelt angelegt.</p>';
     return h;
   }
   function bpLegend(list) {
