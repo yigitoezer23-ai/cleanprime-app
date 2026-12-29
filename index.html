@@ -1929,15 +1929,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     var g = {}, order = [];
     its.forEach(function (it) { var k = bpEmp(it, ds) || '_'; if (!g[k]) { g[k] = []; order.push(k); } g[k].push(it); });
     order.sort(function (x, y) { return x === '_' ? -1 : y === '_' ? 1 : empName(x).localeCompare(empName(y), 'de'); });
-    h += '<div class="rwrap"><table class="rt tg"><thead><tr><th class="sl">Objekt</th><th class="tl">Mitarbeiter</th><th class="tl">Aufgaben</th><th class="tl">Zusatzarbeiten / Hinweis</th><th class="tl">Kontakt</th><th class="tl">Status</th></tr></thead><tbody>';
+    h += '<div class="rwrap"><table class="rt tg"><thead><tr><th class="sl">Objekt</th><th class="tl">Mitarbeiter</th><th class="tl">Aufgaben</th><th class="tl">Zusatzarbeiten / Hinweis</th><th class="tl">Status</th></tr></thead><tbody>';
     order.forEach(function (k) {
       var lv = k !== '_' && onLeave(k, ds) ? ' · Urlaub' : '';
-      h += '<tr class="gh"><td class="sl">' + (k === '_' ? 'Nicht besetzt' : esc(empName(k) || 'Unbekannt')) + ' · ' + g[k].length + lv + '</td><td colspan="5"></td></tr>';
+      h += '<tr class="gh"><td class="sl">' + (k === '_' ? 'Nicht besetzt' : esc(empName(k) || 'Unbekannt')) + ' · ' + g[k].length + lv + '</td><td colspan="4"></td></tr>';
       g[k].forEach(function (it) {
         var ex = bpExtras(it).slice(); if (it.remark) ex.push('Hinweis: ' + it.remark);
-        var c = (S.d.bpc || {})[it.site_id], cl = c ? [c.client, c.contact, c.info, c.email].filter(Boolean).join(' · ') : '';
         h += '<tr><td class="sl"><button class="rl" data-act="bprow" data-i="' + esc(it.id) + '"><b>' + esc(bpName(it)) + '</b>' + (it.week_mode !== 'jede' ? '<br><span class="muted">' + (it.week_mode === 'gerade' ? 'gerade KW' : 'ungerade KW') + '</span>' : '') + '</button></td>' +
-          '<td class="tl">' + bpCellHtml(it, ds, true) + '</td><td class="tl">' + esc(it.tasks || '') + '</td><td class="tl">' + ex.map(esc).join('<br>') + '</td><td class="tl">' + esc(cl) + '</td><td class="tl">' + bpFlags(it, ds) + '</td></tr>';
+          '<td class="tl">' + bpCellHtml(it, ds, true) + '</td><td class="tl">' + esc(it.tasks || '') + '</td><td class="tl">' + ex.map(esc).join('<br>') + '</td><td class="tl">' + bpFlags(it, ds) + '</td></tr>';
       });
     });
     h += '</tbody></table></div><p class="muted">Tippe auf das Mitarbeiter-Feld für Ersatz oder Ausfall, auf den Objektnamen für den festen Mitarbeiter.</p>';
