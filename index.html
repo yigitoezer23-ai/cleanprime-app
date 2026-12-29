@@ -224,6 +224,8 @@ body.bp .strip{display:none}
 main{padding-bottom:40px}
 }
 body.wide .rt .sl{min-width:170px;max-width:170px}
+.obgh{margin:22px 0 4px;font-weight:800;font-size:1rem;color:var(--head);display:flex;align-items:center;gap:8px;border-bottom:2px solid var(--blue);padding-bottom:4px}
+.obgh span{background:var(--tint);color:var(--blue);font-size:.76rem;padding:1px 9px;border-radius:999px}
 .obgrid{display:grid;grid-template-columns:1fr;gap:6px 32px;margin-top:6px}
 @media (min-width:900px){.obgrid{grid-template-columns:minmax(360px,1fr) 1.3fr}}
 .obsec{margin-top:10px;padding:12px 14px;border-radius:12px;background:var(--bg);border:1px solid var(--line)}
@@ -634,6 +636,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       var txt = ((el.getAttribute('data-s') || '') + ' ' + el.textContent).toLowerCase();
       var ok = !q || txt.indexOf(q) >= 0;
       el.hidden = !ok; if (ok) shown++;
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('#main .obgh'), function (hd) {
+      var g = hd.getAttribute('data-grp'), any = false;
+      Array.prototype.forEach.call(items, function (el) { if (el.getAttribute('data-grp') === g && !el.hidden) any = true; });
+      hd.hidden = !any;
     });
     var none = document.querySelector('#main .srch-none'); if (none) none.hidden = !(q && items.length && !shown);
   }
@@ -2334,18 +2341,34 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     return '<div class="obsec"><div class="oblab">Hausverwaltung und Kontakt</div><div class="obkv">' + rows.map(function (r) { return '<span class="obk">' + r[0] + '</span><b>' + r[1] + '</b>'; }).join('') + '</div></div>';
   }
   function viewObjekte() {
-    var h = '<h2>Objekte</h2><div class="card">' +
+    var sites = (S.d.sites || []).slice(), srt = S.obSort || 'name';
+    var h = '<div class="row" style="align-items:center;margin-top:18px;gap:12px;flex-wrap:wrap"><h2 style="margin:0">Objekte <span class="muted" style="font-size:.9rem;font-weight:600">(' + sites.length + ')</span></h2>' +
+      '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label class="muted" style="display:flex;align-items:center;gap:8px">Sortieren nach <select id="ob-sort" style="width:auto"><option value="name"' + (srt === 'name' ? ' selected' : '') + '>Name</option><option value="hv"' + (srt === 'hv' ? ' selected' : '') + '>Hausverwaltung</option><option value="tag"' + (srt === 'tag' ? ' selected' : '') + '>Wochentag</option></select></label>' +
+      '<button class="btn" data-act="obnew">' + (S.obNew ? 'Abbrechen' : '+ Objekt anlegen') + '</button></div></div>';
+    if (S.obNew) h += '<div class="card">' +
       '<label class="f" for="ob-name" style="margin-top:0">Name</label><input type="text" id="ob-name" placeholder="z. B. Praxis Dr. Keller">' +
       '<label class="f" for="ob-addr">Adresse</label><input type="text" id="ob-addr">' +
       '<label class="f" for="ob-notes">Hinweise (Zugang, Schlüssel, Besonderheiten)</label><textarea id="ob-notes"></textarea>' +
       '<button class="btn full" style="margin-top:12px" data-act="addsite">Objekt anlegen</button></div>';
-    var sites = S.d.sites || [];
-    if (sites.length > 1) h += searchBox('sites', 'Objekt suchen (Name oder Adresse)');
+    function grpOf(x) {
+      if (srt === 'hv') { var c = ((S.d.opc || {})[x.id] || {}).client; return c ? c.trim() : 'Ohne Hausverwaltung'; }
+      if (srt === 'tag') { var its = (S.d.opi || {})[x.id] || [], wd = 9; its.forEach(function (i) { if (i.weekday != null && i.weekday < wd) wd = i.weekday; }); return wd === 9 ? 'Ohne festen Tag' : WDL[wd]; }
+      return '';
+    }
+    function grpRank(g) { if (srt === 'tag') { var i = WDL.indexOf(g); return i < 0 ? 99 : i; } return g === 'Ohne Hausverwaltung' ? 'zzzz' : g.toLowerCase(); }
+    sites.sort(function (a, b) {
+      if (srt !== 'name') { var ra = grpRank(grpOf(a)), rb = grpRank(grpOf(b)); if (ra < rb) return -1; if (ra > rb) return 1; }
+      return (a.name || '').localeCompare(b.name || '', 'de', { numeric: true });
+    });
+    if (sites.length > 1) h += searchBox('sites', 'Objekt suchen (Name, Adresse, Hausverwaltung, Aufgabe)');
+    var lastG = null;
     h += sites.length ? sites.map(function (s) {
+      var gname = grpOf(s), gh = '';
+      if (srt !== 'name' && gname !== lastG) { lastG = gname; var gcount = sites.filter(function (z) { return grpOf(z) === gname; }).length; gh = '<div class="obgh" data-grp="' + esc(gname) + '">' + esc(gname) + ' <span>' + gcount + '</span></div>'; }
       var id = esc(s.id);
       if (S.editSite === s.id) {
         var ec = (S.d.opc || {})[s.id] || {};
-        return '<div class="card"><label class="f" for="se-name" style="margin-top:0">Name</label><input type="text" id="se-name" value="' + esc(s.name) + '">' +
+        return gh + '<div class="card"><label class="f" for="se-name" style="margin-top:0">Name</label><input type="text" id="se-name" value="' + esc(s.name) + '">' +
           '<label class="f" for="se-addr">Adresse</label><input type="text" id="se-addr" value="' + esc(s.address || '') + '">' +
           '<label class="f" for="se-notes">Hinweise</label><textarea id="se-notes">' + esc(s.notes || '') + '</textarea>' +
           '<label class="f" for="sc-client">Hausverwaltung / Auftraggeber</label><input type="text" id="sc-client" value="' + esc(ec.client || '') + '">' +
@@ -2356,7 +2379,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
           '<div class="actions"><button class="btn small" data-act="sitesave" data-id="' + id + '">Speichern</button><button class="btn small ghost" data-act="sitecancel">Abbrechen</button></div></div>';
       }
       var sc = (S.d.opc || {})[s.id] || {}, sp = ((S.d.opi || {})[s.id] || []).map(function (i) { return (i.tasks || '') + ' ' + (i.monthly || '') + ' ' + (i.quarterly || ''); }).join(' ');
-      return '<div class="card sitem" data-s="' + esc([s.notes, sc.client, sc.contact, sc.email, sc.invoice_email, sc.info, sp].filter(Boolean).join(' ')) + '"><b>' + esc(s.name) + '</b><div class="muted">' + esc(s.address || '') + '</div>' + (s.notes ? '<p class="muted" style="margin:6px 0 0">' + esc(s.notes) + '</p>' : '') +
+      return gh + '<div class="card sitem" data-grp="' + esc(gname) + '" data-s="' + esc([s.notes, sc.client, sc.contact, sc.email, sc.invoice_email, sc.info, sp].filter(Boolean).join(' ')) + '"><b>' + esc(s.name) + '</b><div class="muted">' + esc(s.address || '') + '</div>' + (s.notes ? '<p class="muted" style="margin:6px 0 0">' + esc(s.notes) + '</p>' : '') +
         '<div class="obgrid">' + obContactHtml(s.id) + obPlanHtml(s.id) + '</div>' +
         '<div class="actions"><button class="btn small ghost" data-act="sitedit" data-id="' + id + '">Bearbeiten</button>' +
         (S.confirmSite === s.id
@@ -2369,7 +2392,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     var name = $('ob-name').value.trim();
     if (!name) { toast('Bitte einen Namen eingeben.', true); return; }
     api('POST', 'sites', { name: name, address: $('ob-addr').value.trim() || null, notes: $('ob-notes').value.trim() || null })
-      .then(function () { toast('Objekt angelegt.'); loadView(); }).catch(function (e) { toast(e.message, true); });
+      .then(function () { toast('Objekt angelegt.'); S.obNew = false; loadView(); }).catch(function (e) { toast(e.message, true); });
   }
   function saveSite(id) {
     var name = $('se-name').value.trim();
@@ -2661,6 +2684,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       api('PATCH', 'leave_requests?id=eq.' + id, { status: a === 'leaveok' ? 'genehmigt' : 'abgelehnt' }).then(function () { loadView(); }).catch(function (e) { toast(e.message, true); }); return;
     }
     if (a === 'addsite') { addSite(); return; }
+    if (a === 'obnew') { S.obNew = !S.obNew; rerender(); return; }
     if (a === 'savename') {
       api('PATCH', 'profiles?id=eq.' + id, { name: $('tn-' + id).value.trim() }).then(function () {
         toast('Name gespeichert.'); if (id === S.profile.id) { S.profile.name = $('tn-' + id).value.trim(); renderShell(); }
@@ -2698,6 +2722,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       api('PATCH', 'profiles?id=eq.' + rid, { role: rv }).then(function () { toast('Rolle gespeichert.'); loadView(); }).catch(function (e) { toast(e.message, true); loadView(); });
       return;
     }
+    if (t.id === 'ob-sort') { S.obSort = t.value; rerender(); return; }
     if (t.id === 't-filter') { S.tFilter = t.value || ''; if (S.tFilter) S.tEdit = null; rerender(); return; }
     if (t.id === 'z-emp') { S.zEmp = t.value || ''; S.zSel = {}; S.zEdit = null; loadView(); return; }
     if (t.getAttribute && t.getAttribute('data-bpemp')) {
