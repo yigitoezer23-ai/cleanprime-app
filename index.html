@@ -929,7 +929,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       if (!bpActive(it, ds)) return;
       var o = bpOv(it, ds); if (o && o.kind === 'ausfall') return;
       if (bpEmp(it, ds) !== emp) return;
-      var n = it.sites && it.sites.name; if (n && names.indexOf(n) < 0) names.push(n);
+      var n = it.sites && it.sites.name; if (n && bpShifted(it, ds)) n += ' (verschoben)'; if (n && names.indexOf(n) < 0) names.push(n);
     });
     return names;
   }
@@ -948,7 +948,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       if (!S.zEmp || !act.some(function (u) { return u.id === S.zEmp; })) S.zEmp = act.length ? act[0].id : '';
       return Promise.all([
         api('GET', 'time_entries?select=*,sites(name)&order=started_at.asc&employee_id=eq.' + S.zEmp + '&started_at=gte.' + from.toISOString() + '&started_at=lt.' + to.toISOString()),
-        api('GET', 'leave_requests?select=from_date,to_date&status=eq.genehmigt&employee_id=eq.' + S.zEmp + '&from_date=lte.' + td + '&to_date=gte.' + fd),
+        api('GET', 'leave_requests?select=employee_id,from_date,to_date&status=eq.genehmigt&employee_id=eq.' + S.zEmp + '&from_date=lte.' + td + '&to_date=gte.' + fd),
         api('GET', 'sites?select=id,name&order=name.asc'),
         loadPlanData(),
         api('GET', 'leave_requests?select=*&employee_id=eq.' + S.zEmp + '&order=from_date.desc&limit=40')
@@ -1697,11 +1697,28 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   function bpName(it) { return (it.sites && it.sites.name) || '?'; }
   function bpStaff() { return (S.d.staff || []).filter(function (p) { return p.active; }); }
   function empName(id) { var p = (S.d.staff || []).filter(function (x) { return x.id === id; })[0]; return p ? (p.name || 'Ohne Namen') : ''; }
-  function bpActive(it, ds) {
-    if (it.weekday === null || it.weekday === undefined || wdOf(ds) !== it.weekday) return false;
+  function modeOk(it, ds) {
     if (it.week_mode === 'gerade') return isoWeek(ds) % 2 === 0;
     if (it.week_mode === 'ungerade') return isoWeek(ds) % 2 === 1;
     return true;
+  }
+  function addDs(ds, n) { var d = new Date(ds + 'T12:00:00'); d.setDate(d.getDate() + n); return isoDate(d); }
+  /* Sonderregel Diana Blom: Freitag-Objekte rücken bei Feiertag auf Donnerstag, sonst (Feiertag/Urlaub) auf Mittwoch */
+  function shiftEmp(it) { return it.weekday === 4 && empName(it.employee_id).toLowerCase().indexOf('diana blom') >= 0; }
+  function shiftTarget(it, F) { var th = addDs(F, -1); return (!holiday(th) && !onLeave(it.employee_id, th)) ? th : addDs(F, -2); }
+  function bpShifted(it, ds) { return shiftEmp(it) && wdOf(ds) !== 4; }
+  function bpActive(it, ds) {
+    if (it.weekday === null || it.weekday === undefined) return false;
+    var sh = shiftEmp(it);
+    if (wdOf(ds) === it.weekday) {
+      if (sh && holiday(ds)) return false;
+      return modeOk(it, ds);
+    }
+    if (sh && (wdOf(ds) === 2 || wdOf(ds) === 3)) {
+      var F = addDs(ds, 4 - wdOf(ds));
+      return holiday(F) && modeOk(it, F) && shiftTarget(it, F) === ds;
+    }
+    return false;
   }
   function easterDate(y) {
     var a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3),
@@ -1728,7 +1745,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     return it.employee_id || null;
   }
   function bpDay(ds) { return (S.d.bp || []).filter(function (it) { if (!bpActive(it, ds)) return false; var o = bpOv(it, ds); return !(o && o.kind === 'ausfall'); }); }
-  function onLeave(emp, ds) { return (S.d.bpleave || []).some(function (l) { return l.status !== 'beantragt' && l.employee_id === emp && l.from_date <= ds && l.to_date >= ds; }); }
+  function onLeave(emp, ds) {
+    var hit = function (l) { return l.employee_id === emp && l.from_date <= ds && l.to_date >= ds; };
+    return (S.d.bpleave || []).some(function (l) { return l.status !== 'beantragt' && hit(l); }) ||
+      (S.d.leave || []).some(function (l) { return (l.status === undefined || l.status === 'genehmigt') && hit(l); });
+  }
   function leaveAsked(emp, ds) { return (S.d.bpleave || []).some(function (l) { return l.status === 'beantragt' && l.employee_id === emp && l.from_date <= ds && l.to_date >= ds; }); }
   function hasJob(it, ds) { return (S.d.bpjobs || []).some(function (j) { return j.site_id === it.site_id && j.job_date === ds; }); }
   function offDay(emp, ds) { var p = (S.d.staff || []).filter(function (x) { return x.id === emp; })[0]; return !!p && workDays(p).indexOf(wdOf(ds)) < 0; }
@@ -1736,6 +1757,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   function bpFlags(it, ds) {
     var f = [], e = bpEmp(it, ds), o = bpOv(it, ds);
     if (holiday(ds)) f.push('<span class="pill warn">Feiertag</span>');
+    if (bpShifted(it, ds)) f.push('<span class="pill">verschoben</span>');
     if (o && o.kind === 'ersatz') f.push('<span class="pill">Ersatz</span>');
     if (!e) f.push('<span class="pill bad">nicht besetzt</span>');
     else {
