@@ -171,6 +171,28 @@ input.srch{width:100%;font:16px var(--font);padding:11px 12px;border:1px solid v
 .legend span{display:inline-flex;align-items:center;gap:4px}
 body.bp .strip{display:none}
 .desk{display:none}
+.zgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:10px}
+.zh{text-align:center;font-size:.76rem;font-weight:700;color:var(--muted);padding:2px 0}
+.zd{position:relative;border:1px solid var(--line);background:var(--surface);color:var(--head);border-radius:8px;height:46px;font:700 1rem var(--font);cursor:pointer}
+.zd .zm{position:absolute;top:2px;right:6px;font-size:.62rem;font-weight:700}
+.zd.have{background:#E8F5EC;border-color:#A8D5B5}.zd.have .zm{color:#2E7D46}
+.zd.urlaub{background:#3B82E6;color:#fff;border-color:#3B82E6}.zd.urlaub .zm{color:#fff}
+.zd.fei{background:#8B94A3;color:#fff;border-color:#8B94A3}.zd.fei .zm{color:#fff}
+.zd.half{background:linear-gradient(135deg,#3B82E6 50%,#9AA3B2 50%);color:#fff}.zd.half .zm{color:#fff}
+.zd.sch::after{content:"";position:absolute;left:5px;right:5px;bottom:4px;height:3px;border-radius:2px;background:#F2B705}
+.zd.sel{outline:3px solid var(--blue);outline-offset:1px}
+.zd.fut{opacity:.45;cursor:not-allowed}
+.zleg{display:flex;flex-wrap:wrap;gap:12px;font-size:.8rem;color:var(--muted);margin-top:10px}
+.zi{display:inline-block;min-width:18px;text-align:center;border-radius:4px;font-style:normal;font-weight:700;font-size:.68rem;padding:1px 3px;color:#fff}
+.zi.have{background:#E8F5EC;color:#2E7D46;border:1px solid #A8D5B5}.zi.urlaub{background:#3B82E6}.zi.fei{background:#8B94A3}.zi.half{background:linear-gradient(135deg,#3B82E6 50%,#9AA3B2 50%)}.zi.sch{background:#F2B705;height:6px;min-width:18px;padding:0;vertical-align:middle}
+.zform{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px}
+.zform>div{flex:1;min-width:110px}
+.zstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.big2{font-size:1.6rem;font-weight:800;color:var(--head)}
+.ztab th{text-align:left;font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);padding:8px 6px}
+.ztab td{padding:9px 6px;border-top:1px solid var(--line)}
+.link.bad{color:var(--bad)}
+@media (min-width:900px){.zgrid{max-width:900px}}
 .hmid{display:none}
 .banner{margin-top:12px;background:#FFF4DB;border:1px solid #E8C877;color:#6B4E00;border-radius:12px;padding:10px 14px;font-size:.88rem}
 .hb{border:1px solid var(--line);background:var(--surface);color:var(--blue);font:600 .86rem var(--font);padding:8px 14px;border-radius:999px;cursor:pointer;white-space:nowrap}
@@ -881,43 +903,109 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       }).join('') + '</tbody></table></div>' : '<div class="empty">Noch keine Einträge.</div>';
     return h;
   }
+  var SCHUL = [['2026-03-30', '2026-04-11'], ['2026-05-26', '2026-05-26'], ['2026-07-20', '2026-09-01'], ['2026-10-17', '2026-10-31'], ['2026-12-23', '2027-01-06'],
+    ['2027-03-22', '2027-04-03'], ['2027-05-18', '2027-05-18'], ['2027-07-19', '2027-08-31'], ['2027-10-23', '2027-11-06'], ['2027-12-24', '2028-01-08']];
+  function schulferien(ds) { return SCHUL.some(function (r) { return ds >= r[0] && ds <= r[1]; }); }
+  function netMin(e) {
+    var d = minutesBetween(e.started_at, e.ended_at || new Date().toISOString());
+    var pa = e.pause_min != null ? +e.pause_min : (d > 360 ? 45 : 0);
+    return { pause: pa, net: Math.max(0, d - pa) };
+  }
   function loadStundenChef() {
     var p = S.month.split('-'), from = new Date(+p[0], +p[1] - 1, 1), to = new Date(+p[0], +p[1], 1);
-    return api('GET', 'time_entries?select=id,employee_id,started_at,ended_at,corrected,profiles(name),sites(name)&order=started_at.desc&started_at=gte.' + from.toISOString() + '&started_at=lt.' + to.toISOString())
-      .then(function (r) { S.d.entries = r; return api('GET', 'profiles?select=id,name,role,active&order=name.asc'); })
-      .then(function (r) { S.d.staff = r; });
+    var fd = isoDate(from), td = isoDate(new Date(+p[0], +p[1], 0));
+    return api('GET', 'profiles?select=id,name,role,active&order=name.asc').then(function (r) {
+      S.d.staff = r;
+      var act = r.filter(function (u) { return u.active !== false; });
+      if (!S.zEmp || !act.some(function (u) { return u.id === S.zEmp; })) S.zEmp = act.length ? act[0].id : '';
+      return Promise.all([
+        api('GET', 'time_entries?select=*,sites(name)&order=started_at.asc&employee_id=eq.' + S.zEmp + '&started_at=gte.' + from.toISOString() + '&started_at=lt.' + to.toISOString()),
+        api('GET', 'leave_requests?select=from_date,to_date&status=eq.genehmigt&employee_id=eq.' + S.zEmp + '&from_date=lte.' + td + '&to_date=gte.' + fd),
+        api('GET', 'sites?select=id,name&order=name.asc')
+      ]);
+    }).then(function (r) { S.d.entries = r[0]; S.d.leave = r[1]; S.d.sites = r[2]; });
+  }
+  function zDays() {
+    var p = S.month.split('-'), y = +p[0], m = +p[1], last = new Date(y, m, 0).getDate(), first = (new Date(y, m - 1, 1).getDay() + 6) % 7, out = [];
+    var have = {}; (S.d.entries || []).forEach(function (e) { have[isoDate(new Date(e.started_at))] = 1; });
+    var today = isoDate(new Date());
+    for (var d = 1; d <= last; d++) {
+      var ds = y + '-' + pad(m) + '-' + pad(d), wd = (new Date(y, m - 1, d).getDay() + 6) % 7;
+      var urlaub = (S.d.leave || []).some(function (l) { return ds >= l.from_date && ds <= l.to_date; }) && wd < 5;
+      out.push({ ds: ds, d: d, wd: wd, have: !!have[ds], hol: holiday(ds), half: (m === 12 && (d === 24 || d === 31)), urlaub: urlaub, school: schulferien(ds), future: ds > today });
+    }
+    return { first: first, days: out };
   }
   function viewStundenChef() {
-    var allEnts = S.d.entries || [], by = {}, now = new Date().toISOString();
-    var zsel = S.zEmp || '';
-    var ents = zsel ? allEnts.filter(function (e) { return e.employee_id === zsel; }) : allEnts;
-    ents.forEach(function (e) {
-      var n = e.profiles ? e.profiles.name : '?';
-      by[n] = (by[n] || 0) + minutesBetween(e.started_at, e.ended_at || now);
+    var zs = S.zEmp, staff = (S.d.staff || []).filter(function (u) { return u.active !== false; });
+    var emp = staff.filter(function (u) { return u.id === zs; })[0], ents = S.d.entries || [], sel = S.zSel || {};
+    var h = '<h2>Stundenzettel' + (emp ? ' ' + esc(emp.name || '') : '') + '</h2>' +
+      '<select id="z-emp" aria-label="Mitarbeiter">' + staff.map(function (u) { return '<option value="' + esc(u.id) + '"' + (u.id === zs ? ' selected' : '') + '>' + esc(u.name || '?') + '</option>'; }).join('') + '</select>' +
+      '<div class="row" style="margin-top:14px;align-items:center;justify-content:center;gap:24px"><button class="btn small" data-act="month" data-d="-1">‹</button><h3 style="font-size:1.1rem">' + esc(monthLabel(S.month)) + '</h3><button class="btn small" data-act="month" data-d="1">›</button></div>';
+    var g = zDays(), nsel = Object.keys(sel).length;
+    h += '<div class="card"><h3>Zeit eintragen</h3><div class="row" style="align-items:center"><span class="muted">Tage in ' + esc(monthLabel(S.month)) + ' antippen (einen oder mehrere):</span><button class="link" data-act="zclear">Auswahl löschen</button></div>' +
+      '<div class="zgrid">' + ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(function (x) { return '<div class="zh">' + x + '</div>'; }).join('');
+    for (var i = 0; i < g.first; i++) h += '<div></div>';
+    g.days.forEach(function (c) {
+      var cls = 'zd' + (c.have ? ' have' : '') + (c.urlaub ? ' urlaub' : '') + (c.hol ? ' fei' : '') + (c.half ? ' half' : '') + (c.school ? ' sch' : '') + (sel[c.ds] ? ' sel' : '') + (c.future ? ' fut' : '');
+      var mark = c.hol ? 'F' : (c.urlaub ? 'U' : (c.half ? '½' : (c.have ? '✓' : '')));
+      h += '<button class="' + cls + '" data-act="zday" data-day="' + c.ds + '"' + (c.future ? ' disabled' : '') + (c.hol ? ' title="' + esc(c.hol) + '"' : '') + '><span class="zm">' + mark + '</span>' + c.d + '</button>';
     });
-    var names = Object.keys(by).sort();
-    var h = '<div class="row" style="margin-top:22px;align-items:center"><button class="btn small ghost" data-act="month" data-d="-1">‹</button><h3 style="font-size:1.1rem">' + esc(monthLabel(S.month)) + '</h3><button class="btn small ghost" data-act="month" data-d="1">›</button></div>';
-    h = '<h2>Zeiten</h2><label class="f" for="z-emp">Mitarbeiter</label><select id="z-emp"><option value="">Alle Mitarbeiter</option>' +
-      (S.d.staff || []).filter(function (u) { return u.active !== false; }).map(function (u) { return '<option value="' + esc(u.id) + '"' + (u.id === zsel ? ' selected' : '') + '>' + esc(u.name || '?') + '</option>'; }).join('') + '</select>' + h;
-    h += '<h2>Summen</h2>';
-    h += names.length ? '<div class="card">' + names.map(function (n) { return '<div class="row" style="padding:5px 0"><b>' + esc(n) + '</b><span class="price">' + hm(by[n]) + '</span></div>'; }).join('') + '</div>' : '<div class="empty">Keine Einträge in diesem Monat.</div>';
-    h += '<h2>Einträge</h2>';
-    ents.forEach(function (e) {
-      var editing = S.editEntry === e.id;
-      h += '<div class="card"><div class="row"><div><b>' + esc(e.profiles ? e.profiles.name : '?') + '</b><div class="muted">' + esc(e.sites ? e.sites.name : 'ohne Objekt') + '</div>' +
-        '<div class="muted">' + fmtDayTime(e.started_at) + (e.ended_at ? ' bis ' + fmtTime(e.ended_at) : '') + (e.corrected ? ' · korrigiert' : '') + '</div></div>' +
-        '<div class="price">' + (e.ended_at ? hm(minutesBetween(e.started_at, e.ended_at)) : '<span class="pill warn">läuft</span>') + '</div></div>';
-      if (editing) {
-        h += '<label class="f" for="ed-start">Beginn</label><input type="datetime-local" id="ed-start" value="' + toLocalInput(e.started_at) + '">' +
-          '<label class="f" for="ed-end">Ende (leer lassen, wenn noch eingestempelt)</label><input type="datetime-local" id="ed-end" value="' + (e.ended_at ? toLocalInput(e.ended_at) : '') + '">' +
-          '<div class="actions"><button class="btn small" data-act="saveentry" data-id="' + esc(e.id) + '">Speichern</button><button class="btn small ghost" data-act="canceledit">Abbrechen</button></div>';
-      } else {
-        h += '<div class="actions"><button class="btn small ghost" data-act="editentry" data-id="' + esc(e.id) + '">Korrigieren</button></div>';
-      }
-      h += '</div>';
-    });
-    return h;
+    h += '</div><div class="zleg"><span><i class="zi have">✓</i> eingetragen</span><span><i class="zi urlaub">U</i> Urlaub</span><span><i class="zi fei">F</i> Feiertag</span><span><i class="zi half">½</i> Heiligabend/Silvester</span><span><i class="zi sch"></i> Schulferien NRW</span></div>' +
+      '<p class="muted">Blasse Tage sind nicht wählbar (z. B. Tage in der Zukunft).</p>';
+    var ed = S.zEdit ? ents.filter(function (e) { return e.id === S.zEdit; })[0] : null;
+    var fs = ed ? fmtTime(ed.started_at) : '', fe = ed && ed.ended_at ? fmtTime(ed.ended_at) : '', fp = ed && ed.pause_min != null ? ed.pause_min : '', fo = ed && ed.site_id ? ed.site_id : '';
+    h += '<div class="zform"><div><label class="f" for="z-start">Beginn</label><input type="time" id="z-start" step="300" value="' + fs + '"></div>' +
+      '<div><label class="f" for="z-end">Ende</label><input type="time" id="z-end" step="300" value="' + fe + '"></div>' +
+      '<div><label class="f" for="z-pause">Pause (Min.)</label><input type="number" id="z-pause" min="0" max="240" placeholder="automatisch" value="' + fp + '"></div>' +
+      '<div style="flex:2;min-width:200px"><label class="f" for="z-site">Objekt</label><select id="z-site"><option value="">Ohne Objekt</option>' +
+      (S.d.sites || []).map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === fo ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></div></div>' +
+      '<div class="actions"><button class="btn" data-act="zsave">' + (ed ? 'Änderung speichern' : 'Für gewählte Tage speichern') + '</button>' + (ed ? '<button class="btn ghost" data-act="zcancel">Abbrechen</button>' : '') + '</div>' +
+      '<p class="muted">Endet die Schicht nach Mitternacht (z. B. 20:00–05:00), einfach so eintragen – sie zählt für den Starttag. Pause leer lassen = automatisch 45 Min. bei Schichten über 6 Std.</p></div>';
+    var tot = 0, days = {}; ents.forEach(function (e) { if (e.ended_at) { tot += netMin(e).net; days[isoDate(new Date(e.started_at))] = 1; } });
+    var uc = g.days.filter(function (c) { return c.urlaub; }).length;
+    h += '<div class="zstats"><div class="card center"><div class="big2">' + Object.keys(days).length + '</div><div class="muted">Erfasste Arbeitstage</div></div>' +
+      '<div class="card center"><div class="big2">' + hm(tot) + '</div><div class="muted">Stunden gesamt</div></div>' +
+      '<div class="card center"><div class="big2">' + uc + '</div><div class="muted">Urlaubstage</div></div></div>';
+    h += '<div class="card" style="overflow-x:auto"><div class="row" style="align-items:center"><h3>Tage</h3><button class="btn small ghost" data-act="zprint">🖨️ Drucken</button></div>';
+    h += ents.length ? '<table class="ztab"><thead><tr><th>Tag</th><th>Zeit</th><th>Objekt</th><th>Pause</th><th>Schichtzeit</th><th></th></tr></thead><tbody>' + ents.map(function (e) {
+      var n = netMin(e), dt = new Date(e.started_at);
+      var act = S.zDel === e.id ? '<span class="muted">Wirklich löschen?</span> <button class="link bad" data-act="zdelok" data-id="' + esc(e.id) + '">Ja</button> <button class="link" data-act="zdelno">Nein</button>' :
+        '<button class="link" data-act="zedit" data-id="' + esc(e.id) + '">ändern</button> <button class="link bad" data-act="zdel" data-id="' + esc(e.id) + '">löschen</button>';
+      return '<tr><td><b>' + WD[dt.getDay()] + ' ' + pad(dt.getDate()) + '.</b></td><td>' + fmtTime(e.started_at) + '–' + (e.ended_at ? fmtTime(e.ended_at) : '<span class="pill warn">läuft</span>') + '</td><td>' + esc(e.sites ? e.sites.name : '–') + '</td><td>' + n.pause + '′</td><td><b>' + (e.ended_at ? hmShort(n.net) : '–') + '</b></td><td class="r">' + act + '</td></tr>';
+    }).join('') + '</tbody></table>' : '<div class="empty">Noch keine Einträge in diesem Monat.</div>';
+    return h + '</div>';
   }
+  function hmShort(min) { return Math.floor(min / 60) + ':' + pad(min % 60); }
+  function zSave() {
+    var st = $('z-start').value, en = $('z-end').value, pa = $('z-pause').value, site = $('z-site').value || null;
+    if (!st || !en) { toast('Bitte Beginn und Ende angeben.', true); return; }
+    var days = S.zEdit ? [isoDate(new Date((S.d.entries.filter(function (e) { return e.id === S.zEdit; })[0] || {}).started_at))] : Object.keys(S.zSel || {}).sort();
+    if (!days.length) { toast('Bitte zuerst Tage im Kalender antippen.', true); return; }
+    var calls = days.map(function (ds) {
+      var a = ds.split('-'), sh = st.split(':'), eh = en.split(':');
+      var s1 = new Date(+a[0], +a[1] - 1, +a[2], +sh[0], +sh[1]), e1 = new Date(+a[0], +a[1] - 1, +a[2], +eh[0], +eh[1]);
+      if (e1 <= s1) e1.setDate(e1.getDate() + 1);
+      var body = { started_at: s1.toISOString(), ended_at: e1.toISOString(), site_id: site, corrected: true };
+      if (pa !== '') body.pause_min = +pa; else if (S.zEdit) body.pause_min = null;
+      var exist = S.zEdit ? S.d.entries.filter(function (e) { return e.id === S.zEdit; })[0] : S.d.entries.filter(function (e) { return isoDate(new Date(e.started_at)) === ds; })[0];
+      if (exist) return api('PATCH', 'time_entries?id=eq.' + exist.id, body);
+      body.employee_id = S.zEmp; return api('POST', 'time_entries', body);
+    });
+    Promise.all(calls).then(function () { toast(days.length + (days.length === 1 ? ' Tag gespeichert.' : ' Tage gespeichert.')); S.zSel = {}; S.zEdit = null; loadView(); })
+      .catch(function (e) { toast(/pause_min/.test(e.message) ? 'Für eigene Pausen fehlt noch eine Spalte in Supabase. Pause leer lassen oder SQL ausführen.' : e.message, true); });
+  }
+  function zPrint() {
+    var staff = (S.d.staff || []).filter(function (u) { return u.id === S.zEmp; })[0], ents = S.d.entries || [], tot = 0;
+    var rows = ents.map(function (e) {
+      var n = netMin(e), dt = new Date(e.started_at); if (e.ended_at) tot += n.net;
+      return '<tr><td>' + WD[dt.getDay()] + ' ' + pad(dt.getDate()) + '.' + pad(dt.getMonth() + 1) + '.</td><td>' + fmtTime(e.started_at) + '–' + (e.ended_at ? fmtTime(e.ended_at) : '') + '</td><td>' + esc(e.sites ? e.sites.name : '') + '</td><td>' + n.pause + '′</td><td>' + (e.ended_at ? hmShort(n.net) : '') + '</td></tr>';
+    }).join('');
+    var w = window.open('', '_blank'); if (!w) { toast('Pop-up blockiert. Bitte Pop-ups für diese Seite erlauben.', true); return; }
+    w.document.write('<!doctype html><meta charset="utf-8"><title>Stundenzettel</title><style>body{font:14px Arial;margin:30px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ccc;padding:6px;text-align:left}h2{margin:0 0 4px}</style><h2>Stundenzettel ' + esc(staff ? staff.name : '') + '</h2><p>CleanPrime Gebäudeservice · ' + esc(monthLabel(S.month)) + '</p><table><thead><tr><th>Tag</th><th>Zeit</th><th>Objekt</th><th>Pause</th><th>Schichtzeit</th></tr></thead><tbody>' + rows + '</tbody></table><p><b>Gesamt: ' + hm(tot) + '</b></p><script>window.onload=function(){window.print()}<\/script>');
+    w.document.close();
+  }
+
   /* ---------- Erinnerungen / Datensicherung / Monatsabrechnung ---------- */
   function viewErinnerungen() {
     return '<h2>Erinnerungen</h2><div class="empty">Hier erscheinen später deine Erinnerungen. Was genau, legen wir noch fest.</div>';
@@ -951,7 +1039,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     var p = S.month.split('-'), from = new Date(+p[0], +p[1] - 1, 1), to = new Date(+p[0], +p[1], 1);
     var fd = isoDate(from), td = isoDate(new Date(+p[0], +p[1], 0));
     return Promise.all([
-      api('GET', 'time_entries?select=id,employee_id,started_at,ended_at,sites(name)&order=started_at.asc&started_at=gte.' + from.toISOString() + '&started_at=lt.' + to.toISOString()),
+      api('GET', 'time_entries?select=*,sites(name)&order=started_at.asc&started_at=gte.' + from.toISOString() + '&started_at=lt.' + to.toISOString()),
       api('GET', 'profiles?select=id,name,role,active&order=name.asc'),
       api('GET', 'leave_requests?select=employee_id,from_date,to_date&status=eq.genehmigt&from_date=lte.' + td + '&to_date=gte.' + fd)
     ]).then(function (r) { S.d.entries = r[0]; S.d.staff = r[1]; S.d.leave = r[2]; });
@@ -961,7 +1049,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     (S.d.staff || []).forEach(function (u) { res[u.id] = { name: u.name || '?', rows: [], min: 0, days: {}, urlaub: 0 }; });
     ents.forEach(function (e) {
       var u = res[e.employee_id]; if (!u) return;
-      var m = minutesBetween(e.started_at, e.ended_at); u.rows.push(e); u.min += m; u.days[isoDate(new Date(e.started_at))] = 1;
+      var m = netMin(e).net; u.rows.push(e); u.min += m; u.days[isoDate(new Date(e.started_at))] = 1;
     });
     var p = S.month.split('-'), last = new Date(+p[0], +p[1], 0).getDate();
     (S.d.leave || []).forEach(function (l) {
@@ -996,13 +1084,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     d.forEach(function (u) { tot += u.min; x += xrow([u.name, Object.keys(u.days).length, u.urlaub, dec(u.min)]); });
     x += xrow(['Summe', '', '', dec(tot)]) + '</Table></Worksheet>';
     d.forEach(function (u) {
-      x += '<Worksheet ss:Name="' + sheetName(u.name, used) + '"><Table><Column ss:Width="70"/><Column ss:Width="50"/><Column ss:Width="180"/><Column ss:Width="60"/><Column ss:Width="60"/><Column ss:Width="80"/>' +
-        xrow([u.name + ' – ' + lab]) + xrow([]) + xrow(['Datum', 'Tag', 'Objekt', 'Beginn', 'Ende', 'Stunden']);
+      x += '<Worksheet ss:Name="' + sheetName(u.name, used) + '"><Table><Column ss:Width="70"/><Column ss:Width="50"/><Column ss:Width="180"/><Column ss:Width="60"/><Column ss:Width="60"/><Column ss:Width="70"/><Column ss:Width="80"/>' +
+        xrow([u.name + ' – ' + lab]) + xrow([]) + xrow(['Datum', 'Tag', 'Objekt', 'Beginn', 'Ende', 'Pause (Min.)', 'Stunden']);
       u.rows.forEach(function (e) {
         var dt = new Date(e.started_at);
-        x += xrow([pad(dt.getDate()) + '.' + pad(dt.getMonth() + 1) + '.' + dt.getFullYear(), WD[dt.getDay()], e.sites ? e.sites.name : '', fmtTime(e.started_at), fmtTime(e.ended_at), dec(minutesBetween(e.started_at, e.ended_at))]);
+        x += xrow([pad(dt.getDate()) + '.' + pad(dt.getMonth() + 1) + '.' + dt.getFullYear(), WD[dt.getDay()], e.sites ? e.sites.name : '', fmtTime(e.started_at), fmtTime(e.ended_at), netMin(e).pause, dec(netMin(e).net)]);
       });
-      x += xrow(['Summe', '', '', '', '', dec(u.min)]) + '</Table></Worksheet>';
+      x += xrow(['Summe', '', '', '', '', '', dec(u.min)]) + '</Table></Worksheet>';
     });
     x += '</Workbook>';
     saveFile('Monatsabrechnung-' + S.month + '.xml', 'application/vnd.ms-excel', x);
@@ -2141,6 +2229,15 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       return;
     }
     if (a === 'logout') { logout(''); return; }
+    if (a === 'zday') { S.zSel = S.zSel || {}; var dd = b.getAttribute('data-day'); if (S.zSel[dd]) delete S.zSel[dd]; else S.zSel[dd] = 1; S.zEdit = null; var zs0 = { st: ($('z-start') || {}).value, en: ($('z-end') || {}).value, pa: ($('z-pause') || {}).value, si: ($('z-site') || {}).value }; rerender(); if ($('z-start')) { $('z-start').value = zs0.st || ''; $('z-end').value = zs0.en || ''; $('z-pause').value = zs0.pa || ''; $('z-site').value = zs0.si || ''; } return; }
+    if (a === 'zclear') { S.zSel = {}; S.zEdit = null; rerender(); return; }
+    if (a === 'zsave') { zSave(); return; }
+    if (a === 'zcancel') { S.zEdit = null; rerender(); return; }
+    if (a === 'zedit') { S.zEdit = id; S.zSel = {}; rerender(); window.scrollTo(0, 0); return; }
+    if (a === 'zdel') { S.zDel = id; rerender(); return; }
+    if (a === 'zdelno') { S.zDel = null; rerender(); return; }
+    if (a === 'zdelok') { api('DELETE', 'time_entries?id=eq.' + id).then(function () { S.zDel = null; toast('Eintrag gelöscht.'); loadView(); }).catch(function (e) { toast(e.message, true); }); return; }
+    if (a === 'zprint') { zPrint(); return; }
     if (a === 'asstaff') { S.asStaff = b.getAttribute('data-v') === '1'; renderShell(); go('heute'); return; }
     if (a === 'dobackup') { doBackup(); return; }
     if (a === 'doexcel') { doExcel(); return; }
@@ -2175,7 +2272,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (a === 'sitedel') { delSite(id); return; }
     if (a === 'stampin') { stampIn(); return; }
     if (a === 'stampout') { stampOut(); return; }
-    if (a === 'month') { S.month = shiftMonth(S.month, +b.getAttribute('data-d')); loadView(); return; }
+    if (a === 'month') { S.month = shiftMonth(S.month, +b.getAttribute('data-d')); S.zSel = {}; S.zEdit = null; loadView(); return; }
     if (a === 'editentry') { S.editEntry = id; rerender(); return; }
     if (a === 'canceledit') { S.editEntry = null; rerender(); return; }
     if (a === 'saveentry') { saveEntry(id); return; }
@@ -2344,7 +2441,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       return;
     }
     if (t.id === 'bp-file') { bpReadFile(t.files && t.files[0]); t.value = ''; return; }
-    if (t.id === 'z-emp') { S.zEmp = t.value || ''; rerender(); return; }
+    if (t.id === 'z-emp') { S.zEmp = t.value || ''; S.zSel = {}; S.zEdit = null; loadView(); return; }
     if (t.getAttribute && t.getAttribute('data-bpemp')) {
       var pid = t.getAttribute('data-bpemp'), nv = t.value || null;
       api('PATCH', 'plan_items?id=eq.' + pid, { employee_id: nv }).then(function () {
