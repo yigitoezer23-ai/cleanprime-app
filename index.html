@@ -224,10 +224,23 @@ body.bp .strip{display:none}
 main{padding-bottom:40px}
 }
 body.wide .rt .sl{min-width:170px;max-width:170px}
-.obsec{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
-.oblab{font-size:.72rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
-.obkv{display:grid;grid-template-columns:minmax(120px,220px) 1fr;gap:4px 14px;font-size:.92rem}
-.obit{padding:6px 0;border-bottom:1px dashed var(--line);font-size:.92rem}
+.obgrid{display:grid;grid-template-columns:1fr;gap:6px 32px;margin-top:6px}
+@media (min-width:900px){.obgrid{grid-template-columns:minmax(360px,1fr) 1.3fr}}
+.obsec{margin-top:10px;padding:12px 14px;border-radius:12px;background:var(--bg);border:1px solid var(--line)}
+.obk{color:var(--muted);font-size:.86rem;font-weight:600}
+.obwhen{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:4px}
+.obday{background:var(--navy);color:#fff;font-weight:700;font-size:.82rem;padding:3px 12px;border-radius:999px}
+.obrh{background:var(--tint);color:var(--blue);font-weight:700;font-size:.8rem;padding:3px 10px;border-radius:999px}
+.obemp{background:#E1F3E6;color:#237A3E;font-weight:700;font-size:.8rem;padding:3px 10px;border-radius:999px}
+.obemp.none{background:#FBE3E0;color:#B3392B}
+.obtask{font-weight:700;color:var(--head);margin:4px 0}
+.obex{font-size:.9rem;margin:2px 0}
+.exl{display:inline-block;min-width:78px;font-weight:700;font-size:.82rem}
+.ex-m{color:#2D7FD3}.ex-q{color:#8A57C7}.ex-h{color:#D9822B}.ex-j{color:#2E9E5B}.ex-w{color:#1C9AA6}.ex-r{color:#C0542E}.ex-x{color:var(--muted)}
+.obkv a{font-weight:700}
+.oblab{font-size:.78rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--blue);margin-bottom:8px}
+.obkv{display:grid;grid-template-columns:minmax(120px,190px) 1fr;gap:6px 14px;font-size:.94rem}
+.obit{padding:8px 0;border-bottom:1px dashed var(--line);font-size:.94rem}
 .obit:last-child{border-bottom:0}
 .rt.wk td,.rt.wk th{min-width:110px;height:48px}
 .rt.tg td.tl,.rt.tg th.tl{text-align:left;padding:8px 10px;white-space:normal;vertical-align:top;height:auto;min-width:160px;font-size:.84rem;line-height:1.35}
@@ -2290,18 +2303,23 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       r[2].forEach(function (c) { S.d.opc[c.site_id] = c; });
     });
   }
+  var EXC = { 'Monatlich': 'm', 'Quartal': 'q', 'Halbjahr': 'h', 'Jährlich': 'j', 'Alle 2 Wochen': 'w' };
+  function obExtra(x) {
+    var i = x.indexOf(':'), k = i > 0 ? x.slice(0, i) : '', v = i > 0 ? x.slice(i + 1).trim() : x;
+    return '<div class="obex"><span class="exl ex-' + (EXC[k] || 'x') + '">' + esc(k) + '</span> <b>' + esc(v) + '</b></div>';
+  }
   function obPlanHtml(sid) {
     var items = ((S.d.opi || {})[sid] || []).slice().sort(function (a, b) { return (a.weekday == null ? 9 : a.weekday) - (b.weekday == null ? 9 : b.weekday); });
     if (!items.length) return '';
     var h = '<div class="obsec"><div class="oblab">Was wird wann gereinigt</div>';
     items.forEach(function (it) {
-      var when = (it.weekday == null ? 'Kein fester Tag' : WDL[it.weekday]) + ' · ' + MODES[it.week_mode || 'jede'];
       var who = it.employee_id ? empName(it.employee_id) : '';
       var ex = bpExtras(it);
-      h += '<div class="obit"><div><b>' + esc(when) + '</b>' + (who ? ' <span class="pill">' + esc(who) + '</span>' : ' <span class="pill bad">nicht besetzt</span>') + '</div>' +
-        (it.tasks ? '<div>' + esc(it.tasks) + '</div>' : '') +
-        ex.map(function (x) { return '<div class="muted">' + esc(x) + '</div>'; }).join('') +
-        (it.remark ? '<div class="muted">Hinweis: ' + esc(it.remark) + '</div>' : '') + '</div>';
+      h += '<div class="obit"><div class="obwhen"><span class="obday">' + (it.weekday == null ? 'Kein fester Tag' : WDL[it.weekday]) + '</span><span class="obrh">' + esc(MODES[it.week_mode || 'jede']) + '</span>' +
+        (who ? '<span class="obemp">' + esc(who) + '</span>' : '<span class="obemp none">nicht besetzt</span>') + '</div>' +
+        (it.tasks ? '<div class="obtask">' + esc(it.tasks) + '</div>' : '') +
+        ex.map(obExtra).join('') +
+        (it.remark ? '<div class="obex"><span class="exl ex-r">Hinweis</span> <b>' + esc(it.remark) + '</b></div>' : '') + '</div>';
     });
     return h + '</div>';
   }
@@ -2313,7 +2331,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     var c = (S.d.opc || {})[sid]; if (!c) return '';
     var rows = [['Hausverwaltung / Auftraggeber', esc(c.client || '')], ['Ansprechpartner', esc(c.contact || '')], ['Telefon / Info', esc(c.info || '')], ['E-Mail Kommunikation', mailLink(c.email)], ['E-Mail Rechnung', mailLink(c.invoice_email)]].filter(function (r) { return r[1]; });
     if (!rows.length) return '';
-    return '<div class="obsec"><div class="oblab">Hausverwaltung und Kontakt</div><div class="obkv">' + rows.map(function (r) { return '<span class="muted">' + r[0] + '</span><span>' + r[1] + '</span>'; }).join('') + '</div></div>';
+    return '<div class="obsec"><div class="oblab">Hausverwaltung und Kontakt</div><div class="obkv">' + rows.map(function (r) { return '<span class="obk">' + r[0] + '</span><b>' + r[1] + '</b>'; }).join('') + '</div></div>';
   }
   function viewObjekte() {
     var h = '<h2>Objekte</h2><div class="card">' +
@@ -2339,7 +2357,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       }
       var sc = (S.d.opc || {})[s.id] || {}, sp = ((S.d.opi || {})[s.id] || []).map(function (i) { return (i.tasks || '') + ' ' + (i.monthly || '') + ' ' + (i.quarterly || ''); }).join(' ');
       return '<div class="card sitem" data-s="' + esc([s.notes, sc.client, sc.contact, sc.email, sc.invoice_email, sc.info, sp].filter(Boolean).join(' ')) + '"><b>' + esc(s.name) + '</b><div class="muted">' + esc(s.address || '') + '</div>' + (s.notes ? '<p class="muted" style="margin:6px 0 0">' + esc(s.notes) + '</p>' : '') +
-        obContactHtml(s.id) + obPlanHtml(s.id) +
+        '<div class="obgrid">' + obContactHtml(s.id) + obPlanHtml(s.id) + '</div>' +
         '<div class="actions"><button class="btn small ghost" data-act="sitedit" data-id="' + id + '">Bearbeiten</button>' +
         (S.confirmSite === s.id
           ? '<button class="btn small danger" data-act="sitedel" data-id="' + id + '">Wirklich löschen</button><button class="btn small ghost" data-act="sitedelno">Abbrechen</button>'
