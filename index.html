@@ -2262,11 +2262,43 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       api('GET', 'leave_requests?select=employee_id,from_date,to_date&status=eq.genehmigt&to_date=gte.' + y + '-01-01&from_date=lte.' + y + '-12-31').catch(function () { return []; })
     ]).then(function (r) { S.d.staff = r[0]; S.d.tleave = r[1]; });
   }
+  function createStaff() {
+    var name = $('tnw-name').value.trim(), mail = $('tnw-mail').value.trim(), pw = $('tnw-pw').value;
+    if (!name) { toast('Bitte einen Namen eingeben.', true); return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) { toast('Bitte eine gültige E-Mail eingeben.', true); return; }
+    if (pw.length < 8) { toast('Das Passwort braucht mindestens 8 Zeichen.', true); return; }
+    var btn = $('tnw-btn'); if (btn) { btn.disabled = true; btn.textContent = 'Lege an …'; }
+    authCall('signup', { email: mail, password: pw, data: { name: name } }).then(function (j) {
+      var uid = j.id || (j.user && j.user.id);
+      if (!uid) throw new Error('Diese E-Mail ist vermutlich schon vergeben.');
+      return new Promise(function (res) { setTimeout(res, 900); }).then(function () {
+        return api('PATCH', 'profiles?id=eq.' + uid, { name: name }).catch(function () { return null; });
+      }).then(function () {
+        S.tNew = false; toast(name + ' wurde angelegt.'); loadView();
+      });
+    }).catch(function (e) {
+      var m = e.message || '';
+      if (/signups? (not allowed|are disabled)|not allowed/i.test(m)) m = 'Neue Anmeldungen sind in Supabase ausgeschaltet. Lege den Mitarbeiter dort unter Authentication → Users an.';
+      else if (/already|registered/i.test(m)) m = 'Diese E-Mail ist schon vergeben.';
+      toast(m, true); if (btn) { btn.disabled = false; btn.textContent = 'Mitarbeiter anlegen'; }
+    });
+  }
   function viewTeam() {
     var y = new Date().getFullYear(), list = S.d.staff || [], lv = S.d.tleave || [];
-    var h = '<h2>Mitarbeiter</h2><p class="muted">Neue Mitarbeiter legst du in Supabase unter Authentication → Users an. Danach erscheinen sie hier und du kannst Namen und Arbeitstage ändern.</p>';
-    h += '<div class="card" style="overflow-x:auto"><h3>Alle (' + list.length + ')</h3><table class="ztab"><thead><tr><th>Mitarbeiter</th><th>Rolle</th><th>Arbeitstage</th><th>Urlaub ' + y + '</th><th>Status</th><th></th></tr></thead><tbody>';
-    list.forEach(function (p) {
+    var flt = S.tFilter || '', shown = flt ? list.filter(function (p) { return p.id === flt; }) : list;
+    var h = '<div class="row" style="align-items:center;margin-top:18px"><h2 style="margin:0">Mitarbeiter</h2><button class="btn" data-act="tnew">' + (S.tNew ? 'Abbrechen' : '+ Neuen Mitarbeiter anlegen') + '</button></div>';
+    if (S.tNew) {
+      h += '<div class="card"><h3>Neuen Mitarbeiter anlegen</h3>' +
+        '<label class="f" for="tnw-name">Name</label><input type="text" id="tnw-name" autocomplete="off" placeholder="Vor- und Nachname">' +
+        '<label class="f" for="tnw-mail">E-Mail (damit meldet er sich an)</label><input type="email" id="tnw-mail" autocomplete="off" placeholder="name@beispiel.de">' +
+        '<label class="f" for="tnw-pw">Startpasswort (mindestens 8 Zeichen)</label><input type="text" id="tnw-pw" autocomplete="off" placeholder="z. B. Reinigung2027!">' +
+        '<p class="muted">Gib dem Mitarbeiter E-Mail und Startpasswort persönlich weiter. Er meldet sich damit in der App an.</p>' +
+        '<div class="actions"><button class="btn" data-act="tcreate" id="tnw-btn">Mitarbeiter anlegen</button></div></div>';
+    }
+    h += '<div class="card" style="overflow-x:auto"><div class="row" style="align-items:center"><h3>' + (flt ? 'Einzeln' : 'Alle') + ' (' + shown.length + (flt ? ' von ' + list.length : '') + ')</h3>' +
+      '<label class="muted" style="display:flex;align-items:center;gap:8px">Mitarbeiter: <select id="t-filter" style="width:auto;min-width:180px"><option value="">Alle</option>' +
+      list.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === flt ? ' selected' : '') + '>' + esc(p.name || 'Ohne Namen') + '</option>'; }).join('') + '</select></label></div><table class="ztab"><thead><tr><th>Mitarbeiter</th><th>Rolle</th><th>Arbeitstage</th><th>Urlaub ' + y + '</th><th>Status</th><th></th></tr></thead><tbody>';
+    shown.forEach(function (p) {
       var me = p.id === S.profile.id, wd = workDays(p), open = S.tEdit === p.id;
       var taken = 0; lv.forEach(function (l) { if (l.employee_id === p.id) taken += lvDays(l.from_date, l.to_date, y); });
       var wds = wd.length === 7 ? 'Mo–So' : (wd.length === 5 && wd.join() === '0,1,2,3,4' ? 'Mo–Fr' : wd.map(function (i) { return ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][i]; }).join(', '));
@@ -2298,6 +2330,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       return;
     }
     if (a === 'logout') { logout(''); return; }
+    if (a === 'tnew') { S.tNew = !S.tNew; rerender(); return; }
+    if (a === 'tcreate') { createStaff(); return; }
     if (a === 'tedit') { S.tEdit = S.tEdit === id ? null : id; rerender(); return; }
     if (a === 'zday') { S.zSel = S.zSel || {}; var dd = b.getAttribute('data-day'); if (S.zSel[dd]) delete S.zSel[dd]; else S.zSel[dd] = 1; S.zEdit = null; var zs0 = { st: ($('z-start') || {}).value, en: ($('z-end') || {}).value, pa: ($('z-pause') || {}).value, si: ($('z-site') || {}).value }; rerender(); if ($('z-start')) { $('z-start').value = zs0.st || ''; $('z-end').value = zs0.en || ''; $('z-pause').value = zs0.pa || ''; $('z-site').value = zs0.si || ''; } return; }
     if (a === 'zclear') { S.zSel = {}; S.zEdit = null; rerender(); return; }
@@ -2513,6 +2547,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     }
     if (t.id === 'bp-file') { bpReadFile(t.files && t.files[0]); t.value = ''; return; }
     if (t.id === 'z-start' || t.id === 'z-end') zPauseState();
+    if (t.id === 't-filter') { S.tFilter = t.value || ''; if (S.tFilter) S.tEdit = null; rerender(); return; }
     if (t.id === 'z-emp') { S.zEmp = t.value || ''; S.zSel = {}; S.zEdit = null; loadView(); return; }
     if (t.getAttribute && t.getAttribute('data-bpemp')) {
       var pid = t.getAttribute('data-bpemp'), nv = t.value || null;
