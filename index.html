@@ -171,11 +171,15 @@ input.srch{width:100%;font:16px var(--font);padding:11px 12px;border:1px solid v
 .legend span{display:inline-flex;align-items:center;gap:4px}
 body.bp .strip{display:none}
 .desk{display:none}
+.hmid{display:none}
+.banner{margin-top:12px;background:#FFF4DB;border:1px solid #E8C877;color:#6B4E00;border-radius:12px;padding:10px 14px;font-size:.88rem}
+.hb{border:1px solid var(--line);background:var(--surface);color:var(--blue);font:600 .86rem var(--font);padding:8px 14px;border-radius:999px;cursor:pointer;white-space:nowrap}
+.hb:hover{background:var(--tint)}
+.hb.on{background:var(--navy);color:#fff;border-color:var(--navy)}
 @media (min-width:900px){
 .desk{display:flex}
 .topbar .wrap{max-width:none;padding-left:28px;padding-right:28px}
-.hmid{gap:14px;align-items:baseline;color:var(--muted);font-size:.92rem;flex:1;justify-content:center;flex-wrap:wrap}
-.hmid b{font-size:1.25rem;color:var(--head);font-variant-numeric:tabular-nums}
+.hmid{display:flex;gap:10px;align-items:center;flex:1;justify-content:flex-end;flex-wrap:wrap;padding-right:18px}
 .tnav{background:var(--surface);border-bottom:1px solid var(--line);padding:0 28px;justify-content:center;gap:2px;flex-wrap:wrap}
 .tnav button{border:0;background:none;color:var(--muted);font:600 .9rem var(--font);padding:12px 14px 9px;cursor:pointer;border-bottom:3px solid transparent;border-radius:8px 8px 0 0}
 .tnav button:hover{color:var(--head);background:var(--tint)}
@@ -377,7 +381,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
   /* ---------- Zustand ---------- */
   var S = { profile: null, tab: 'heute', sub: null, d: {}, showJobForm: false, confirmDel: null, editEntry: null, month: monthKey(new Date()), busy: false, week: isoDate(mondayOf(new Date())), planView: 'woche', editSite: null, confirmSite: null, confirmLeave: null, q: null, confirmQ: null, insp: null, confirmI: null, confirmP: null, quoteNotes: null, warnOk: false, calMonth: monthKey(new Date()), calDay: isoDate(new Date()), kv: 'kal', evForm: null, todoForm: false, showDone: false, confirmEv: null, inv: null, confirmInv: null, bp: { v: 'kalender', rs: 'monat', cell: null, rowp: null, day: isoDate(new Date()), week: isoDate(mondayOf(new Date())), month: monthKey(new Date()), form: null, confirm: null, imp: null } };
-  function isChef() { return !!S.profile && S.profile.role === 'chef'; }
+  function isChef() { return !!S.profile && S.profile.role === 'chef' && !S.asStaff; }
+  function realChef() { return !!S.profile && S.profile.role === 'chef'; }
   function tabsFor() {
     return isChef()
       ? [['heute', 'Heute'], ['plan', 'Plan'], ['kalender', 'Kalender'], ['urlaub', 'Urlaub'], ['mehr', 'Mehr']]
@@ -413,6 +418,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     });
   }
   function logout(msg) {
+    S.asStaff = false;
     clearSession(); S.profile = null; S.d = {}; S.tab = 'heute'; S.sub = null;
     renderLogin(msg);
   }
@@ -431,16 +437,24 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   }
 
   /* ---------- Rahmen: Kopf, Uhr, Navigation ---------- */
+  function hdrBtns() {
+    if (S.asStaff) return '<button class="hb on" data-act="asstaff" data-v="0">👁️ Zurück zur Chef-Ansicht</button>';
+    return '<button class="hb" data-act="sub" data-sub="erinnerungen">🔔 Erinnerungen</button>' +
+      '<button class="hb" data-act="asstaff" data-v="1">👁️ Mitarbeiter-Ansicht</button>' +
+      '<button class="hb" data-act="sub" data-sub="sicherung">💾 Datensicherung</button>' +
+      '<button class="hb" data-act="sub" data-sub="monat">📊 Monatsabrechnung</button>';
+  }
   function renderShell() {
     var p = S.profile;
     $('app').innerHTML =
       '<div class="topbar"><div class="wrap">' +
       '<img src="' + LOGO + '" alt="CleanPrime">' +
-      '<div class="hmid"></div>' +
+      '<div class="hmid">' + (realChef() ? hdrBtns() : '') + '</div>' +
       '<div class="who"><b>' + esc(p.name || 'Ohne Namen') + '</b><span class="muted">' + (isChef() ? 'Chef' : 'Mitarbeiter') + '</span> · <button class="link" data-act="theme" id="themebtn">' + themeLabel() + '</button> · <button class="link" data-act="logout">Abmelden</button></div>' +
       '</div></div>' +
       '<nav class="tnav desk" id="tnav" aria-label="Menü"></nav>' +
       '<div class="wrap content">' +
+      (S.asStaff ? '<div class="banner">Vorschau: So sehen deine Mitarbeiter die App (ohne Preise). Hier siehst du dabei Daten aller Mitarbeiter, weil du Chef bist. Nichts davon ändert sich für sie. <button class="link" data-act="asstaff" data-v="0">Zurück zur Chef-Ansicht</button></div>' : '') +
       '<div class="strip"><div><div class="time" id="clock">--:--</div><div class="date" id="datum"></div></div><div class="wx" id="wx"></div></div>' +
       '<main id="main"></main></div>' +
       '<nav class="nav" id="nav" aria-label="Hauptmenü"></nav>';
@@ -533,6 +547,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     else if (tab === 'mehr' && sub === 'rechnungen') job = loadRechnungen();
     else if (tab === 'mehr' && sub === 'besetzung') job = loadBesetzung();
     else if (tab === 'mehr' && sub === 'besichtigungen') job = loadBesichtigungen();
+    else if (tab === 'mehr' && sub === 'monat') job = loadMonat();
     else job = Promise.resolve();
     job.then(function () {
       if (S.tab !== tab || S.sub !== sub) return;
@@ -582,6 +597,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       if (S.sub === 'rechnungen') return backBtn() + viewRechnungen();
       if (S.sub === 'besetzung') return backBtn() + viewBesetzung();
       if (S.sub === 'besichtigungen') return backBtn() + viewBesichtigungen();
+      if (S.sub === 'erinnerungen') return backBtn() + viewErinnerungen();
+      if (S.sub === 'sicherung') return backBtn() + viewSicherung();
+      if (S.sub === 'monat') return backBtn() + viewMonat();
       return '<h2>Mehr</h2>' +
         '<button class="tile" data-act="tab" data-tab="stunden"><b>Zeiten</b><span class="muted">Stundenzettel deiner Mitarbeiter</span></button>' +
         '<button class="tile" data-act="sub" data-sub="angebote"><b>Angebote</b><span class="muted">Angebote schreiben und als PDF sichern</span></button>' +
@@ -590,7 +608,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
         '<button class="tile" data-act="sub" data-sub="besichtigungen"><b>Besichtigungen</b><span class="muted">Fotos und Notizen beim Kunden festhalten</span></button>' +
         '<button class="tile" data-act="sub" data-sub="fotos"><b>Fotos</b><span class="muted">Bilder deiner Mitarbeiter ansehen</span></button>' +
         '<button class="tile" data-act="sub" data-sub="objekte"><b>Objekte</b><span class="muted">Kunden und Adressen verwalten</span></button>' +
-        '<button class="tile" data-act="sub" data-sub="team"><b>Team</b><span class="muted">Namen ändern und Zugänge sperren</span></button>';
+        '<button class="tile" data-act="sub" data-sub="team"><b>Team</b><span class="muted">Namen ändern und Zugänge sperren</span></button>' +
+        '<button class="tile" data-act="sub" data-sub="erinnerungen"><b>Erinnerungen</b><span class="muted">Wird später festgelegt</span></button>' +
+        '<button class="tile" data-act="asstaff" data-v="1"><b>Mitarbeiter-Ansicht</b><span class="muted">So sehen deine Mitarbeiter die App</span></button>' +
+        '<button class="tile" data-act="sub" data-sub="sicherung"><b>Datensicherung</b><span class="muted">Alle Daten als Datei auf deinen Computer sichern</span></button>' +
+        '<button class="tile" data-act="sub" data-sub="monat"><b>Monatsabrechnung</b><span class="muted">Stunden pro Mitarbeiter als Excel für den Steuerberater</span></button>';
     }
     return '';
   }
@@ -895,6 +917,96 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       h += '</div>';
     });
     return h;
+  }
+  /* ---------- Erinnerungen / Datensicherung / Monatsabrechnung ---------- */
+  function viewErinnerungen() {
+    return '<h2>Erinnerungen</h2><div class="empty">Hier erscheinen später deine Erinnerungen. Was genau, legen wir noch fest.</div>';
+  }
+  function saveFile(name, mime, text) {
+    var blob = new Blob([text], { type: mime }), url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 1500);
+  }
+  function viewSicherung() {
+    return '<h2>Datensicherung</h2><div class="card"><p>Lädt alle deine Daten (Mitarbeiter, Objekte, Einsätze, Zeiten, Urlaub, Angebote, Rechnungen, Besetzungsplan, Besichtigungen, Termine, Aufgaben) als <b>eine Datei</b> auf deinen Computer. Fotos sind nicht dabei.</p>' +
+      '<p class="muted">Die Datei enthält Kundendaten. Bewahre sie sicher auf, nicht in einem öffentlichen Ordner. Am besten einmal pro Woche sichern.</p>' +
+      '<div class="actions"><button class="btn" data-act="dobackup" id="bk-btn">Jetzt sichern</button></div></div>';
+  }
+  function doBackup() {
+    var tabs = ['profiles', 'sites', 'jobs', 'job_tasks', 'time_entries', 'leave_requests', 'quotes', 'invoices', 'inspections', 'events', 'todos', 'plan_items', 'site_contacts', 'plan_overrides'];
+    var btn = $('bk-btn'); if (btn) { btn.disabled = true; btn.textContent = 'Sichere …'; }
+    var out = { app: 'CleanPrime', erstellt: new Date().toISOString(), tabellen: {} }, fails = [];
+    tabs.reduce(function (pr, t) {
+      return pr.then(function () {
+        return api('GET', t + '?select=*&limit=50000').then(function (r) { out.tabellen[t] = r; }).catch(function () { fails.push(t); });
+      });
+    }, Promise.resolve()).then(function () {
+      var d = new Date();
+      saveFile('CleanPrime-Sicherung-' + isoDate(d) + '.json', 'application/json', JSON.stringify(out, null, 1));
+      toast(fails.length ? 'Gesichert. Nicht gefunden: ' + fails.join(', ') : 'Sicherung gespeichert.', !!fails.length);
+      if (btn) { btn.disabled = false; btn.textContent = 'Jetzt sichern'; }
+    });
+  }
+  function loadMonat() {
+    var p = S.month.split('-'), from = new Date(+p[0], +p[1] - 1, 1), to = new Date(+p[0], +p[1], 1);
+    var fd = isoDate(from), td = isoDate(new Date(+p[0], +p[1], 0));
+    return Promise.all([
+      api('GET', 'time_entries?select=id,employee_id,started_at,ended_at,sites(name)&order=started_at.asc&started_at=gte.' + from.toISOString() + '&started_at=lt.' + to.toISOString()),
+      api('GET', 'profiles?select=id,name,role,active&order=name.asc'),
+      api('GET', 'leave_requests?select=employee_id,from_date,to_date&status=eq.genehmigt&from_date=lte.' + td + '&to_date=gte.' + fd)
+    ]).then(function (r) { S.d.entries = r[0]; S.d.staff = r[1]; S.d.leave = r[2]; });
+  }
+  function monatData() {
+    var ents = (S.d.entries || []).filter(function (e) { return e.ended_at; }), res = {};
+    (S.d.staff || []).forEach(function (u) { res[u.id] = { name: u.name || '?', rows: [], min: 0, days: {}, urlaub: 0 }; });
+    ents.forEach(function (e) {
+      var u = res[e.employee_id]; if (!u) return;
+      var m = minutesBetween(e.started_at, e.ended_at); u.rows.push(e); u.min += m; u.days[isoDate(new Date(e.started_at))] = 1;
+    });
+    var p = S.month.split('-'), last = new Date(+p[0], +p[1], 0).getDate();
+    (S.d.leave || []).forEach(function (l) {
+      var u = res[l.employee_id]; if (!u) return;
+      for (var d = 1; d <= last; d++) {
+        var ds = p[0] + '-' + p[1] + '-' + pad(d), wd = new Date(+p[0], +p[1] - 1, d).getDay();
+        if (ds >= l.from_date && ds <= l.to_date && wd !== 0 && wd !== 6) u.urlaub++;
+      }
+    });
+    return Object.keys(res).map(function (k) { return res[k]; }).filter(function (u) { return u.rows.length || u.urlaub; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+  }
+  function viewMonat() {
+    var d = monatData();
+    var h = '<h2>Monatsabrechnung</h2><div class="row" style="align-items:center"><button class="btn small ghost" data-act="month" data-d="-1">‹</button><h3 style="font-size:1.1rem">' + esc(monthLabel(S.month)) + '</h3><button class="btn small ghost" data-act="month" data-d="1">›</button></div>';
+    h += d.length ? '<div class="card" style="overflow-x:auto"><table><thead><tr><th>Mitarbeiter</th><th class="r">Arbeitstage</th><th class="r">Urlaubstage</th><th class="r">Stunden</th></tr></thead><tbody>' +
+      d.map(function (u) { return '<tr><td><b>' + esc(u.name) + '</b></td><td class="r">' + Object.keys(u.days).length + '</td><td class="r">' + u.urlaub + '</td><td class="r">' + hm(u.min) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+      '<div class="actions"><button class="btn" data-act="doexcel">Als Excel speichern</button></div>' +
+      '<p class="muted">Die Excel-Datei hat eine Übersicht und pro Mitarbeiter ein Blatt mit allen Tagen. Das genaue Muster für den Steuerberater bauen wir ein, sobald du deine Tabelle schickst.</p>'
+      : '<div class="empty">Keine Zeiten in diesem Monat.</div>';
+    return h;
+  }
+  function xe(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function xcell(v, num) { return '<Cell><Data ss:Type="' + (num ? 'Number' : 'String') + '">' + xe(v) + '</Data></Cell>'; }
+  function xrow(a) { return '<Row>' + a.map(function (c) { return xcell(c, typeof c === 'number'); }).join('') + '</Row>'; }
+  function sheetName(n, used) { var b = String(n).replace(/[\\\/\?\*\[\]:]/g, ' ').slice(0, 28) || 'Blatt', x = b, i = 2; while (used[x]) x = b.slice(0, 25) + ' ' + (i++); used[x] = 1; return x; }
+  function doExcel() {
+    var d = monatData(), used = {}, lab = monthLabel(S.month), dec = function (m) { return Math.round(m / 60 * 100) / 100; };
+    var x = '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Styles><Style ss:ID="Default"><Font ss:FontName="Calibri" ss:Size="11"/></Style></Styles>';
+    x += '<Worksheet ss:Name="' + sheetName('Übersicht', used) + '"><Table><Column ss:Width="180"/><Column ss:Width="90"/><Column ss:Width="90"/><Column ss:Width="90"/>' +
+      xrow(['CleanPrime Gebäudeservice – Monatsabrechnung ' + lab]) + xrow([]) + xrow(['Mitarbeiter', 'Arbeitstage', 'Urlaubstage', 'Stunden']);
+    var tot = 0;
+    d.forEach(function (u) { tot += u.min; x += xrow([u.name, Object.keys(u.days).length, u.urlaub, dec(u.min)]); });
+    x += xrow(['Summe', '', '', dec(tot)]) + '</Table></Worksheet>';
+    d.forEach(function (u) {
+      x += '<Worksheet ss:Name="' + sheetName(u.name, used) + '"><Table><Column ss:Width="70"/><Column ss:Width="50"/><Column ss:Width="180"/><Column ss:Width="60"/><Column ss:Width="60"/><Column ss:Width="80"/>' +
+        xrow([u.name + ' – ' + lab]) + xrow([]) + xrow(['Datum', 'Tag', 'Objekt', 'Beginn', 'Ende', 'Stunden']);
+      u.rows.forEach(function (e) {
+        var dt = new Date(e.started_at);
+        x += xrow([pad(dt.getDate()) + '.' + pad(dt.getMonth() + 1) + '.' + dt.getFullYear(), WD[dt.getDay()], e.sites ? e.sites.name : '', fmtTime(e.started_at), fmtTime(e.ended_at), dec(minutesBetween(e.started_at, e.ended_at))]);
+      });
+      x += xrow(['Summe', '', '', '', '', dec(u.min)]) + '</Table></Worksheet>';
+    });
+    x += '</Workbook>';
+    saveFile('Monatsabrechnung-' + S.month + '.xml', 'application/vnd.ms-excel', x);
+    toast('Excel-Datei gespeichert. Öffne sie mit Doppelklick in Excel.');
   }
   function stampIn() {
     var el = $('st-site'), site = el && el.value ? el.value : null;
@@ -2029,6 +2141,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       return;
     }
     if (a === 'logout') { logout(''); return; }
+    if (a === 'asstaff') { S.asStaff = b.getAttribute('data-v') === '1'; renderShell(); go('heute'); return; }
+    if (a === 'dobackup') { doBackup(); return; }
+    if (a === 'doexcel') { doExcel(); return; }
     if (a === 'theme') { cycleTheme(); return; }
     if (a === 'tab') { go(b.getAttribute('data-tab')); return; }
     if (a === 'sub') { go('mehr', b.getAttribute('data-sub') || null); return; }
