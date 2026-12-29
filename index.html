@@ -477,7 +477,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       '<div class="topbar"><div class="wrap">' +
       '<img src="' + LOGO + '" alt="CleanPrime">' +
       '<div class="hmid">' + (realChef() ? hdrBtns() : '') + '</div>' +
-      '<div class="who"><b>' + esc(p.name || 'Ohne Namen') + '</b><span class="muted">' + (isChef() ? 'Chef' : 'Mitarbeiter') + '</span> · <button class="link" data-act="theme" id="themebtn">' + themeLabel() + '</button> · <button class="link" data-act="logout">Abmelden</button></div>' +
+      '<div class="who"><b>' + esc(p.name || 'Ohne Namen') + '</b><span class="muted">' + (realChef() ? 'Admin / Büro' : 'Mitarbeiter') + '</span> · <button class="link" data-act="theme" id="themebtn">' + themeLabel() + '</button> · <button class="link" data-act="logout">Abmelden</button></div>' +
       '</div></div>' +
       '<nav class="tnav desk" id="tnav" aria-label="Menü"></nav>' +
       '<div class="wrap content">' +
@@ -2263,7 +2263,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     ]).then(function (r) { S.d.staff = r[0]; S.d.tleave = r[1]; });
   }
   function createStaff() {
-    var name = $('tnw-name').value.trim(), mail = $('tnw-mail').value.trim(), pw = $('tnw-pw').value;
+    var role = $('tnw-role').value, name = $('tnw-name').value.trim(), mail = $('tnw-mail').value.trim(), pw = $('tnw-pw').value;
     if (!name) { toast('Bitte einen Namen eingeben.', true); return; }
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) { toast('Bitte eine gültige E-Mail eingeben.', true); return; }
     if (pw.length < 8) { toast('Das Passwort braucht mindestens 8 Zeichen.', true); return; }
@@ -2272,7 +2272,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       var uid = j.id || (j.user && j.user.id);
       if (!uid) throw new Error('Diese E-Mail ist vermutlich schon vergeben.');
       return new Promise(function (res) { setTimeout(res, 900); }).then(function () {
-        return api('PATCH', 'profiles?id=eq.' + uid, { name: name }).catch(function () { return null; });
+        return api('PATCH', 'profiles?id=eq.' + uid, role === 'chef' ? { name: name, role: 'chef' } : { name: name }).catch(function (e) { toast('Angelegt, aber Rolle/Name konnten nicht gesetzt werden: ' + e.message, true); return null; });
       }).then(function () {
         S.tNew = false; toast(name + ' wurde angelegt.'); loadView();
       });
@@ -2290,6 +2290,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (S.tNew) {
       h += '<div class="card"><h3>Neuen Mitarbeiter anlegen</h3>' +
         '<label class="f" for="tnw-name">Name</label><input type="text" id="tnw-name" autocomplete="off" placeholder="Vor- und Nachname">' +
+        '<label class="f" for="tnw-role">Rolle</label><select id="tnw-role"><option value="mitarbeiter">Mitarbeiter (ohne Preise)</option><option value="chef">Admin / Büro (sieht und darf alles wie du)</option></select>' +
         '<label class="f" for="tnw-mail">E-Mail (damit meldet er sich an)</label><input type="email" id="tnw-mail" autocomplete="off" placeholder="name@beispiel.de">' +
         '<label class="f" for="tnw-pw">Startpasswort (mindestens 8 Zeichen)</label><input type="text" id="tnw-pw" autocomplete="off" placeholder="z. B. Reinigung2027!">' +
         '<p class="muted">Gib dem Mitarbeiter E-Mail und Startpasswort persönlich weiter. Er meldet sich damit in der App an.</p>' +
@@ -2302,10 +2303,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       var me = p.id === S.profile.id, wd = workDays(p), open = S.tEdit === p.id;
       var taken = 0; lv.forEach(function (l) { if (l.employee_id === p.id) taken += lvDays(l.from_date, l.to_date, y); });
       var wds = wd.length === 7 ? 'Mo–So' : (wd.length === 5 && wd.join() === '0,1,2,3,4' ? 'Mo–Fr' : wd.map(function (i) { return ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][i]; }).join(', '));
-      h += '<tr><td><b>' + esc(p.name || 'Ohne Namen') + '</b></td><td>' + (p.role === 'chef' ? 'Chef' : 'Mitarbeiter') + '</td><td>' + esc(wds) + '</td><td>' + taken + ' Tage</td><td>' + (p.active ? '<span class="pill ok">aktiv</span>' : '<span class="pill bad">gesperrt</span>') + '</td>' +
+      h += '<tr><td><b>' + esc(p.name || 'Ohne Namen') + '</b></td><td>' + (p.role === 'chef' ? 'Admin / Büro' : 'Mitarbeiter') + '</td><td>' + esc(wds) + '</td><td>' + taken + ' Tage</td><td>' + (p.active ? '<span class="pill ok">aktiv</span>' : '<span class="pill bad">gesperrt</span>') + '</td>' +
         '<td class="r"><button class="link" data-act="tedit" data-id="' + esc(p.id) + '">' + (open ? 'Schließen' : 'Bearbeiten') + '</button></td></tr>';
       if (open) {
         h += '<tr><td colspan="6" style="background:var(--tint)"><label class="f" for="tn-' + esc(p.id) + '">Name</label><input type="text" id="tn-' + esc(p.id) + '" value="' + esc(p.name) + '">' +
+          (me ? '' : '<label class="f" for="tr-' + esc(p.id) + '">Rolle</label><select id="tr-' + esc(p.id) + '" data-role="' + esc(p.id) + '"><option value="mitarbeiter"' + (p.role !== 'chef' ? ' selected' : '') + '>Mitarbeiter (ohne Preise)</option><option value="chef"' + (p.role === 'chef' ? ' selected' : '') + '>Admin / Büro (sieht alles)</option></select>') +
           '<label class="f">Arbeitstage</label><div class="wdays">' + ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(function (n, i) {
             return '<button type="button" class="btn small ' + (wd.indexOf(i) >= 0 ? '' : 'ghost') + '" data-act="wdtoggle" data-id="' + esc(p.id) + '" data-d="' + i + '" aria-pressed="' + (wd.indexOf(i) >= 0) + '">' + n + '</button>';
           }).join('') + '</div>' +
@@ -2547,6 +2549,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     }
     if (t.id === 'bp-file') { bpReadFile(t.files && t.files[0]); t.value = ''; return; }
     if (t.id === 'z-start' || t.id === 'z-end') zPauseState();
+    if (t.getAttribute && t.getAttribute('data-role')) {
+      var rid = t.getAttribute('data-role'), rv = t.value;
+      api('PATCH', 'profiles?id=eq.' + rid, { role: rv }).then(function () { toast('Rolle gespeichert.'); loadView(); }).catch(function (e) { toast(e.message, true); loadView(); });
+      return;
+    }
     if (t.id === 't-filter') { S.tFilter = t.value || ''; if (S.tFilter) S.tEdit = null; rerender(); return; }
     if (t.id === 'z-emp') { S.zEmp = t.value || ''; S.zSel = {}; S.zEdit = null; loadView(); return; }
     if (t.getAttribute && t.getAttribute('data-bpemp')) {
