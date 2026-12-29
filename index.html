@@ -381,7 +381,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   function tabsFor() {
     return isChef()
       ? [['heute', 'Heute'], ['plan', 'Plan'], ['kalender', 'Kalender'], ['urlaub', 'Urlaub'], ['mehr', 'Mehr']]
-      : [['heute', 'Heute'], ['woche', 'Woche'], ['stunden', 'Stunden'], ['urlaub', 'Urlaub'], ['fotos', 'Fotos']];
+      : [['heute', 'Heute'], ['woche', 'Woche'], ['stunden', 'Zeiten'], ['urlaub', 'Urlaub'], ['fotos', 'Fotos']];
   }
 
   /* ---------- Login ---------- */
@@ -436,7 +436,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     $('app').innerHTML =
       '<div class="topbar"><div class="wrap">' +
       '<img src="' + LOGO + '" alt="CleanPrime">' +
-      '<div class="hmid desk"><b id="hclock"></b><span id="hdate"></span><span id="hwx"></span></div>' +
+      '<div class="hmid"></div>' +
       '<div class="who"><b>' + esc(p.name || 'Ohne Namen') + '</b><span class="muted">' + (isChef() ? 'Chef' : 'Mitarbeiter') + '</span> · <button class="link" data-act="theme" id="themebtn">' + themeLabel() + '</button> · <button class="link" data-act="logout">Abmelden</button></div>' +
       '</div></div>' +
       '<nav class="tnav desk" id="tnav" aria-label="Menü"></nav>' +
@@ -447,10 +447,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     drawNav(); tick(); loadWeather();
   }
   function topItems() {
-    if (isChef()) return [['tab', 'heute', '', '🏠', 'Heute'], ['tab', 'plan', '', '📋', 'Plan'], ['tab', 'kalender', '', '📅', 'Kalender'], ['sub', 'mehr', 'besetzung', '🗓️', 'Besetzung'], ['tab', 'urlaub', '', '🌴', 'Urlaub'],
-      ['sub', 'mehr', 'angebote', '📝', 'Angebote'], ['sub', 'mehr', 'rechnungen', '🧾', 'Rechnungen'], ['sub', 'mehr', 'besichtigungen', '🔍', 'Besichtigungen'], ['tab', 'stunden', '', '⏱️', 'Stunden'],
+    if (isChef()) return [['tab', 'stunden', '', '⏱️', 'Zeiten'], ['tab', 'heute', '', '🏠', 'Heute'], ['tab', 'plan', '', '📋', 'Plan'], ['tab', 'kalender', '', '📅', 'Kalender'], ['sub', 'mehr', 'besetzung', '🗓️', 'Besetzung'], ['tab', 'urlaub', '', '🌴', 'Urlaub'],
+      ['sub', 'mehr', 'angebote', '📝', 'Angebote'], ['sub', 'mehr', 'rechnungen', '🧾', 'Rechnungen'], ['sub', 'mehr', 'besichtigungen', '🔍', 'Besichtigungen'],
       ['sub', 'mehr', 'fotos', '📷', 'Fotos'], ['sub', 'mehr', 'objekte', '🏢', 'Objekte'], ['sub', 'mehr', 'team', '👥', 'Team']];
-    return [['tab', 'heute', '', '🏠', 'Heute'], ['tab', 'woche', '', '📋', 'Woche'], ['tab', 'stunden', '', '⏱️', 'Stunden'], ['tab', 'urlaub', '', '🌴', 'Urlaub'], ['tab', 'fotos', '', '📷', 'Fotos']];
+    return [['tab', 'heute', '', '🏠', 'Heute'], ['tab', 'woche', '', '📋', 'Woche'], ['tab', 'stunden', '', '⏱️', 'Zeiten'], ['tab', 'urlaub', '', '🌴', 'Urlaub'], ['tab', 'fotos', '', '📷', 'Fotos']];
   }
   function drawNav() {
     var tn = $('tnav');
@@ -583,7 +583,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       if (S.sub === 'besetzung') return backBtn() + viewBesetzung();
       if (S.sub === 'besichtigungen') return backBtn() + viewBesichtigungen();
       return '<h2>Mehr</h2>' +
-        '<button class="tile" data-act="tab" data-tab="stunden"><b>Stunden</b><span class="muted">Stundenzettel deiner Mitarbeiter</span></button>' +
+        '<button class="tile" data-act="tab" data-tab="stunden"><b>Zeiten</b><span class="muted">Stundenzettel deiner Mitarbeiter</span></button>' +
         '<button class="tile" data-act="sub" data-sub="angebote"><b>Angebote</b><span class="muted">Angebote schreiben und als PDF sichern</span></button>' +
         '<button class="tile" data-act="sub" data-sub="besetzung"><b>Besetzungsplan</b><span class="muted">Wer ist wann in welchem Objekt: Monat, Woche, Tag</span></button>' +
         '<button class="tile" data-act="sub" data-sub="rechnungen"><b>Rechnungen</b><span class="muted">Rechnungen schreiben, als PDF sichern, bezahlt markieren</span></button>' +
@@ -862,16 +862,21 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   function loadStundenChef() {
     var p = S.month.split('-'), from = new Date(+p[0], +p[1] - 1, 1), to = new Date(+p[0], +p[1], 1);
     return api('GET', 'time_entries?select=id,employee_id,started_at,ended_at,corrected,profiles(name),sites(name)&order=started_at.desc&started_at=gte.' + from.toISOString() + '&started_at=lt.' + to.toISOString())
-      .then(function (r) { S.d.entries = r; });
+      .then(function (r) { S.d.entries = r; return api('GET', 'profiles?select=id,name,role,active&order=name.asc'); })
+      .then(function (r) { S.d.staff = r; });
   }
   function viewStundenChef() {
-    var ents = S.d.entries || [], by = {}, now = new Date().toISOString();
+    var allEnts = S.d.entries || [], by = {}, now = new Date().toISOString();
+    var zsel = S.zEmp || '';
+    var ents = zsel ? allEnts.filter(function (e) { return e.employee_id === zsel; }) : allEnts;
     ents.forEach(function (e) {
       var n = e.profiles ? e.profiles.name : '?';
       by[n] = (by[n] || 0) + minutesBetween(e.started_at, e.ended_at || now);
     });
     var names = Object.keys(by).sort();
     var h = '<div class="row" style="margin-top:22px;align-items:center"><button class="btn small ghost" data-act="month" data-d="-1">‹</button><h3 style="font-size:1.1rem">' + esc(monthLabel(S.month)) + '</h3><button class="btn small ghost" data-act="month" data-d="1">›</button></div>';
+    h = '<h2>Zeiten</h2><label class="f" for="z-emp">Mitarbeiter</label><select id="z-emp"><option value="">Alle Mitarbeiter</option>' +
+      (S.d.staff || []).filter(function (u) { return u.active !== false; }).map(function (u) { return '<option value="' + esc(u.id) + '"' + (u.id === zsel ? ' selected' : '') + '>' + esc(u.name || '?') + '</option>'; }).join('') + '</select>' + h;
     h += '<h2>Summen</h2>';
     h += names.length ? '<div class="card">' + names.map(function (n) { return '<div class="row" style="padding:5px 0"><b>' + esc(n) + '</b><span class="price">' + hm(by[n]) + '</span></div>'; }).join('') + '</div>' : '<div class="empty">Keine Einträge in diesem Monat.</div>';
     h += '<h2>Einträge</h2>';
@@ -2224,6 +2229,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       return;
     }
     if (t.id === 'bp-file') { bpReadFile(t.files && t.files[0]); t.value = ''; return; }
+    if (t.id === 'z-emp') { S.zEmp = t.value || ''; rerender(); return; }
     if (t.getAttribute && t.getAttribute('data-bpemp')) {
       var pid = t.getAttribute('data-bpemp'), nv = t.value || null;
       api('PATCH', 'plan_items?id=eq.' + pid, { employee_id: nv }).then(function () {
