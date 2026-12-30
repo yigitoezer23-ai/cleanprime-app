@@ -265,7 +265,7 @@ body.wide .rt .sl{min-width:170px;max-width:170px}
 [data-theme=dark] .wob.bad{background:#4a1f1f;color:#ff9b9b}[data-theme=dark] .wob.warn{background:#4a3612}
 .rt.m3{width:auto;min-width:100%}
 .rt.m3 td,.rt.m3 th{min-width:30px}
-@media (min-width:800px){body.wide .rt.m3 td,body.wide .rt.m3 th{min-width:max(30px,calc((100vw - 56px - 170px - 24px) / var(--dm)))}body.wide .rt.m3 th.mth{min-width:0}}
+@media (min-width:800px){body.wide .rt.m3 td,body.wide .rt.m3 th{min-width:max(30px,calc((100vw - 56px - 250px - 24px) / var(--dm)))}body.wide .rt.m3 .sl{min-width:250px;max-width:none;white-space:nowrap}body.wide .rt.m3 .sl .muted{white-space:nowrap}body.wide .rt.m3 th.mth{min-width:0}}
 .rt .ms{border-left:3px solid var(--blue)}
 .rt.m3 thead tr.mh th{height:26px;top:0}
 .rt.m3 thead tr:nth-child(2) th{top:26px}
@@ -1728,7 +1728,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     var b = S.bp;
     if (b.v === 'monat' || b.v === 'kalender') {
       var y = +b.month.slice(0, 4), m = +b.month.slice(5) - 1;
-      return [isoDate(mondayOf(new Date(y, m, 1, 12))), isoDate(addDays(mondayOf(new Date(y, m + 3, 0, 12)), 6))];
+      return [isoDate(mondayOf(new Date(y, m, 1, 12))), isoDate(addDays(mondayOf(new Date(y, m + 1, 0, 12)), 6))];
     }
     if (b.v === 'tag') return [b.day, b.day];
     return [b.week, weekEnd(b.week)];
@@ -1992,12 +1992,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     } else {
       var y = +b.month.slice(0, 4), m = +b.month.slice(5) - 1;
       dm0 = new Date(y, m + 1, 0, 12).getDate();
-      for (var mo = 0; mo < 3; mo++) {
+      for (var mo = 0; mo < 1; mo++) {
         var d0 = new Date(y, m + mo, 1, 12), n = new Date(y, m + mo + 1, 0, 12).getDate(), pre = d0.getFullYear() + '-' + pad(d0.getMonth() + 1);
         for (var k = 1; k <= n; k++) days.push(pre + '-' + pad(k));
       }
-      var dEnd = new Date(y, m + 2, 1, 12);
-      label = new Date(y, m, 1, 12).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }) + ' – ' + dEnd.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+      label = new Date(y, m, 1, 12).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
     }
     h += bpNav(label);
     h += bpLegend(list);
