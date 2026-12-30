@@ -258,6 +258,8 @@ body.wide .rt .sl{min-width:170px;max-width:170px}
 .wob.bad{border-left-color:#c0392b;background:#fde2e2;color:#c0392b}.wob.bad .wt{color:#c0392b}
 .wob.warn{background:#fff1d6;border-left-color:#e08a00}
 .wob.hol{opacity:.6}
+.wob[draggable=true]{cursor:grab}.wob.dragging{opacity:.35}
+.rt.ma td.dzo{outline:3px dashed var(--blue);outline-offset:-3px;background:var(--tint)}
 .wob i.ok{color:#2e9e4a;font-style:normal}
 [data-theme=dark] .wob{color:#e8eef7;background:hsl(var(--h),30%,22%)}
 [data-theme=dark] .wob.bad{background:#4a1f1f;color:#ff9b9b}[data-theme=dark] .wob.warn{background:#4a3612}
@@ -1858,7 +1860,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       '<div class="actions">' + btn('kalender', 'Kalender') + btn('woche', 'Woche') + btn('tag', 'Tag') + '</div>';
   }
   function bpNav(label) {
-    return '<div class="row" style="margin-top:14px;align-items:center"><button class="btn small ghost" data-act="bpprev">‹</button><b style="text-align:center">' + label + '</b><button class="btn small ghost" data-act="bpnext">›</button></div>' +
+    return '<div class="row" style="margin-top:14px;align-items:center;justify-content:center;gap:18px"><button class="btn small ghost" data-act="bpprev" style="min-width:44px">‹</button><b style="text-align:center">' + label + '</b><button class="btn small ghost" data-act="bpnext" style="min-width:44px">›</button></div>' +
       '<div class="actions" style="justify-content:center;margin-top:6px"><button class="link" data-act="bptoday">Heute</button></div>';
   }
   function viewBesetzung() {
@@ -1938,6 +1940,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
         rows[e].push({ it: it, ds: ds });
       });
     });
+    bpStaff().forEach(function (pp) { if (!rows[pp.id]) { rows[pp.id] = []; order.push(pp.id); } });
     order.sort(function (a, c) { return empName(a).localeCompare(empName(c), 'de'); });
     var today = isoDate(new Date());
     function itemBtn(x, e) {
@@ -1950,10 +1953,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       else if (leaveAsked(e, ds)) { tag = 'Urlaub beantragt'; }
       if (o && o.kind === 'ersatz') tag = (tag ? tag + ' · ' : '') + 'Ersatz';
       if (bpShifted(it, ds)) tag = (tag ? tag + ' · ' : '') + 'verschoben';
-      return '<button class="' + cls + '" style="--h:' + hue + '" data-act="bpcell" data-i="' + esc(it.id) + '" data-d="' + ds + '">' + esc(bpName(it)) + (hasJob(it, ds) ? ' <i class="ok">✓</i>' : '') + (tag ? '<span class="wt">' + esc(tag) + '</span>' : '') + '</button>';
+      return '<button class="' + cls + '" draggable="true" style="--h:' + hue + '" data-act="bpcell" data-i="' + esc(it.id) + '" data-d="' + ds + '">' + esc(bpName(it)) + (hasJob(it, ds) ? ' <i class="ok">✓</i>' : '') + (tag ? '<span class="wt">' + esc(tag) + '</span>' : '') + '</button>';
     }
     var h = bpNav(label);
     if (S.d.bpoErr) h += '<div class="empty" style="margin-top:10px">Für Ersatz und Ausfall fehlt noch eine Tabelle in Supabase. Die Übersicht funktioniert trotzdem.</div>';
+    if (b.mv) h += bpMovePanel();
     if (b.cell) h += bpCellPanel();
     if (b.rowp) h += bpRowPanel();
     h += '<div class="rwrap"><table class="rt ma"><thead><tr><th class="sl">Mitarbeiter</th>' + days.map(function (ds) {
@@ -1964,7 +1968,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       var r = '<tr><td class="sl ' + cls + '"><b>' + esc(name) + '</b><br><span class="muted">' + esc(sub) + '</span></td>';
       days.forEach(function (ds) {
         var its = items.filter(function (x) { return x.ds === ds; });
-        r += '<td class="' + (holiday(ds) ? 'hol' : '') + '">' + its.map(function (x) { return itemBtn(x, e); }).join('') + '</td>';
+        r += '<td class="dz ' + (holiday(ds) ? 'hol' : '') + '" data-d="' + ds + '" data-e="' + (e || 'none') + '">' + its.map(function (x) { return itemBtn(x, e); }).join('') + '</td>';
       });
       return r + '</tr>';
     }
@@ -1972,12 +1976,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       var its = rows[e], dd = {}; its.forEach(function (x) { dd[x.ds] = 1; });
       h += rowFor(empName(e), Object.keys(dd).length + (Object.keys(dd).length === 1 ? ' Tag' : ' Tage') + ' · ' + its.length + (its.length === 1 ? ' Objekt' : ' Objekte'), '', its, e);
     });
-    if (bad.length) {
-      var db = {}; bad.forEach(function (x) { db[x.ds] = 1; });
-      h += rowFor('nicht besetzt', bad.length + (bad.length === 1 ? ' Objekt' : ' Objekte'), 'redn', bad, null);
-    }
-    if (!order.length && !bad.length) h += '<tr><td colspan="6" class="muted" style="padding:18px;text-align:center">In dieser Woche ist nichts eingeplant.</td></tr>';
-    h += '</tbody></table></div><p class="muted" style="margin-top:8px">Tippe auf ein Objekt für Ersatz oder Ausfall, auf einen Wochentag für die Tagesansicht.</p>';
+    h += rowFor('nicht besetzt', bad.length + (bad.length === 1 ? ' Objekt' : ' Objekte'), 'redn', bad, null);
+    h += '</tbody></table></div><p class="muted" style="margin-top:8px"><b>Ziehen und Ablegen:</b> Objekt in die Zeile eines anderen Mitarbeiters ziehen = Ersatz für diesen Tag. In die Zeile „nicht besetzt“ = für diesen Tag offen. Auf einen anderen Wochentag ziehen = Stammplan dauerhaft verlegen (mit Rückfrage). Tippen auf ein Objekt öffnet die Einzelheiten, Tippen auf den Wochentag die Tagesansicht.</p>';
     return h;
   }
   function bpRaster() {
@@ -2089,6 +2089,55 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     S.busy = true;
     req.then(function () { S.busy = false; S.bp.cell = null; toast('Gespeichert.'); loadView(); }).catch(function (e) { S.busy = false; toast(e.message, true); });
   }
+  function bpMovePanel() {
+    var m = S.bp.mv, it = (S.d.bp || []).filter(function (x) { return x.id === m.id; })[0]; if (!it) return '';
+    var nwd = wdOf(m.to), curE = it.employee_id || null, ne = m.emp === 'none' ? null : m.emp, txt = '„' + esc(bpName(it)) + '“ dauerhaft von <b>' + WDL[it.weekday] + '</b> auf <b>' + WDL[nwd] + '</b> verlegen';
+    if (ne !== curE) txt += ' und ' + (ne ? 'Mitarbeiter auf <b>' + esc(empName(ne)) + '</b> ändern' : 'als „nicht besetzt“ eintragen');
+    return '<div class="card" style="margin-top:10px;border-color:var(--blue)"><b>Stammplan ändern?</b><div style="margin-top:6px">' + txt + '?</div><div class="muted" style="margin-top:4px">Das gilt für alle künftigen Wochen.</div>' +
+      '<div class="actions"><button class="btn small" data-act="bpmvok">Ja, verlegen</button><button class="btn small ghost" data-act="bpmvno">Abbrechen</button></div></div>';
+  }
+  function bpDrop(id, from, to, emp) {
+    var it = (S.d.bp || []).filter(function (x) { return x.id === id; })[0]; if (!it || S.busy) return;
+    var cur = bpEmp(it, from) || 'none';
+    if (to !== from) {
+      if (bpShifted(it, from)) { toast('Dieses Objekt ist verschoben. Bitte den Freitag im Stammplan ändern.', true); return; }
+      if (wdOf(to) > 4 || wdOf(to) === it.weekday) { return; }
+      S.bp.mv = { id: id, from: from, to: to, emp: emp }; S.bp.cell = null; rerender(); return;
+    }
+    if (emp === cur) return;
+    if (S.d.bpoErr) { toast('Bitte zuerst den SQL-Teil für den Ersatz in Supabase ausführen.', true); return; }
+    var ex = (S.d.bpo || []).filter(function (o) { return o.plan_item_id === id && o.day === from; })[0], req;
+    var base = it.employee_id || 'none';
+    if (emp === base) req = ex ? api('DELETE', 'plan_overrides?id=eq.' + ex.id) : Promise.resolve();
+    else {
+      var body = emp === 'none' ? { kind: 'offen', employee_id: null } : { kind: 'ersatz', employee_id: emp };
+      req = ex ? api('PATCH', 'plan_overrides?id=eq.' + ex.id, body) : api('POST', 'plan_overrides', { plan_item_id: id, day: from, kind: body.kind, employee_id: body.employee_id });
+    }
+    S.busy = true;
+    req.then(function () { S.busy = false; S.bp.cell = null; toast('Gespeichert.'); loadView(); }).catch(function (e) { S.busy = false; toast(e.message, true); });
+  }
+  function bpMoveOk() {
+    var m = S.bp.mv; if (!m || S.busy) return;
+    var body = { weekday: wdOf(m.to) }; body.employee_id = m.emp === 'none' ? null : m.emp;
+    S.busy = true;
+    api('PATCH', 'plan_items?id=eq.' + m.id, body).then(function () { S.busy = false; S.bp.mv = null; toast('Stammplan geändert.'); loadView(); }).catch(function (e) { S.busy = false; toast(e.message, true); });
+  }
+  (function () {
+    var drag = null;
+    document.addEventListener('dragstart', function (ev) {
+      var t = ev.target.closest ? ev.target.closest('.wob') : null; if (!t) return;
+      drag = { id: t.getAttribute('data-i'), d: t.getAttribute('data-d') };
+      try { ev.dataTransfer.setData('text/plain', drag.id); ev.dataTransfer.effectAllowed = 'move'; } catch (e) {}
+      t.classList.add('dragging');
+    });
+    document.addEventListener('dragend', function () { drag = null; document.querySelectorAll('.dragging,.dzo').forEach(function (e) { e.classList.remove('dragging', 'dzo'); }); });
+    document.addEventListener('dragover', function (ev) { var z = ev.target.closest ? ev.target.closest('td.dz') : null; if (!z || !drag) return; ev.preventDefault(); document.querySelectorAll('.dzo').forEach(function (e) { if (e !== z) e.classList.remove('dzo'); }); z.classList.add('dzo'); });
+    document.addEventListener('drop', function (ev) {
+      var z = ev.target.closest ? ev.target.closest('td.dz') : null; if (!z || !drag) return;
+      ev.preventDefault(); var dd = drag; drag = null; z.classList.remove('dzo');
+      bpDrop(dd.id, dd.d, z.getAttribute('data-d'), z.getAttribute('data-e'));
+    });
+  })();
   function bpEmpSelect(attrs, cur, blank) {
     return '<select ' + attrs + '><option value="">' + (blank || '— niemand —') + '</option>' + bpStaff().map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === cur ? ' selected' : '') + '>' + esc(p.name || 'Ohne Namen') + '</option>'; }).join('') + '</select>';
   }
@@ -2712,10 +2761,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     }
     if (a === 'bprs') { S.bp.rs = b.getAttribute('data-v'); S.bp.cell = null; loadView(); return; }
     if (a === 'bpcell') { S.bp.cell = { id: b.getAttribute('data-i'), ds: b.getAttribute('data-d') }; S.bp.rowp = null; rerender(); var pnl = document.querySelector('#main .card[style*="--blue"]'); if (pnl) pnl.scrollIntoView({ block: 'center' }); return; }
+    if (a === 'bpmvok') { bpMoveOk(); return; }
+    if (a === 'bpmvno') { S.bp.mv = null; rerender(); return; }
     if (a === 'bpcellx') { S.bp.cell = null; rerender(); return; }
     if (a === 'bpo') { bpSetOverride(b.getAttribute('data-k')); return; }
     if (a === 'bpday') { S.bp.day = b.getAttribute('data-d'); S.bp.week = isoDate(mondayOf(new Date(S.bp.day + 'T12:00:00'))); S.bp.v = 'tag'; loadView(); return; }
     if (a === 'bpprev' || a === 'bpnext') {
+      S.bp.mv = null;
       var sg = a === 'bpnext' ? 1 : -1;
       if (S.bp.v === 'woche') S.bp.week = isoDate(addDays(new Date(S.bp.week + 'T12:00:00'), 7 * sg));
       else if (S.bp.v === 'tag') S.bp.day = isoDate(addDays(new Date(S.bp.day + 'T12:00:00'), sg));
