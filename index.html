@@ -245,6 +245,12 @@ body.wide .rt .sl{min-width:170px;max-width:170px}
 .obit{padding:8px 0;border-bottom:1px dashed var(--line);font-size:.94rem}
 .obit:last-child{border-bottom:0}
 .rt.wk td,.rt.wk th{min-width:110px;height:48px}
+.rt.m3{width:auto;min-width:100%}
+.rt.m3 td,.rt.m3 th{min-width:36px}
+.rt .ms{border-left:3px solid var(--blue)}
+.rt.m3 thead tr.mh th{height:26px;top:0}
+.rt.m3 thead tr:nth-child(2) th{top:26px}
+.rt .mth{text-align:center;font-size:.85rem;font-weight:800;color:var(--head);background:var(--tint);letter-spacing:.02em}
 .rt.tg td.tl,.rt.tg th.tl{text-align:left;padding:8px 10px;white-space:normal;vertical-align:top;height:auto;min-width:160px;font-size:.84rem;line-height:1.35}
 .rt.tg td.tl .cb{display:flex;align-items:center;gap:6px}
 .rt.tg .cn{font-weight:600}
@@ -1703,7 +1709,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     var b = S.bp;
     if (b.v === 'monat' || b.v === 'kalender') {
       var y = +b.month.slice(0, 4), m = +b.month.slice(5) - 1;
-      return [isoDate(mondayOf(new Date(y, m, 1, 12))), isoDate(addDays(mondayOf(new Date(y, m + 1, 0, 12)), 6))];
+      return [isoDate(mondayOf(new Date(y, m, 1, 12))), isoDate(addDays(mondayOf(new Date(y, m + 3, 0, 12)), 6))];
     }
     if (b.v === 'tag') return [b.day, b.day];
     return [b.week, weekEnd(b.week)];
@@ -1911,9 +1917,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       for (var i = 0; i < 7; i++) days.push(isoDate(addDays(new Date(b.week + 'T12:00:00'), i)));
       label = 'KW ' + isoWeek(b.week) + ' · ' + deDate(b.week).slice(0, 6) + ' – ' + deDate(weekEnd(b.week));
     } else {
-      var y = +b.month.slice(0, 4), m = +b.month.slice(5) - 1, n = new Date(y, m + 1, 0, 12).getDate();
-      for (var k = 1; k <= n; k++) days.push(b.month + '-' + pad(k));
-      label = new Date(y, m, 1, 12).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+      var y = +b.month.slice(0, 4), m = +b.month.slice(5) - 1;
+      for (var mo = 0; mo < 3; mo++) {
+        var d0 = new Date(y, m + mo, 1, 12), n = new Date(y, m + mo + 1, 0, 12).getDate(), pre = d0.getFullYear() + '-' + pad(d0.getMonth() + 1);
+        for (var k = 1; k <= n; k++) days.push(pre + '-' + pad(k));
+      }
+      var dEnd = new Date(y, m + 2, 1, 12);
+      label = new Date(y, m, 1, 12).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }) + ' – ' + dEnd.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
     }
     h += bpNav(label);
     h += bpLegend(list);
@@ -1921,9 +1931,15 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (b.cell) h += bpCellPanel();
     if (b.rowp) h += bpRowPanel();
     var today = isoDate(new Date());
-    h += '<div class="rwrap"><table class="rt' + (wk ? ' wk' : '') + '"><thead><tr><th class="sl">Objekt</th>' + days.map(function (ds) {
+    var mhead = '';
+    if (!wk) {
+      var groups = [], gm = '';
+      days.forEach(function (ds) { var mk = ds.slice(0, 7); if (mk !== gm) { groups.push({ mk: mk, n: 0 }); gm = mk; } groups[groups.length - 1].n++; });
+      mhead = '<tr class="mh"><th class="sl" rowspan="2">Objekt</th>' + groups.map(function (g, gi) { return '<th colspan="' + g.n + '" class="mth' + (gi ? ' ms' : '') + '">' + new Date(+g.mk.slice(0, 4), +g.mk.slice(5) - 1, 1, 12).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }) + '</th>'; }).join('') + '</tr>';
+    }
+    h += '<div class="rwrap"><table class="rt' + (wk ? ' wk' : ' m3') + '"><thead>' + mhead + '<tr>' + (wk ? '<th class="sl">Objekt</th>' : '') + days.map(function (ds) {
       var wd = wdOf(ds), hol = holiday(ds);
-      return '<th class="' + (wd > 4 ? 'we ' : '') + (hol ? 'hol ' : '') + (ds === today ? 'tod' : '') + '" title="' + esc(hol) + '"><button class="hb" data-act="bpday" data-d="' + ds + '">' + WDN[wd] + '<br><b>' + (+ds.slice(8)) + '</b></button></th>';
+      return '<th class="' + (wd > 4 ? 'we ' : '') + (hol ? 'hol ' : '') + (ds === today ? 'tod ' : '') + (!wk && ds.slice(8) === '01' && ds !== days[0] ? 'ms' : '') + '" title="' + esc(hol) + '"><button class="hb" data-act="bpday" data-d="' + ds + '">' + WDN[wd] + '<br><b>' + (+ds.slice(8)) + '</b></button></th>';
     }).join('') + '</tr></thead><tbody>';
     for (var w = 0; w < 5; w++) {
       var its = list.filter(function (it) { return it.weekday === w; });
@@ -1931,7 +1947,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       h += '<tr class="gh"><td class="sl">' + WDL[w] + ' · ' + its.length + '</td><td colspan="' + days.length + '"></td></tr>';
       its.forEach(function (it) {
         h += '<tr><td class="sl"><button class="rl" data-act="bprow" data-i="' + esc(it.id) + '"><b>' + esc(bpName(it)) + '</b><br><span class="muted">' + esc(it.employee_id ? empName(it.employee_id) : 'nicht besetzt') + (it.week_mode !== 'jede' ? ' · ' + (it.week_mode === 'gerade' ? 'gerade KW' : 'ungerade KW') : '') + '</span></button></td>' +
-          days.map(function (ds) { var wd = wdOf(ds); return '<td class="' + (wd > 4 ? 'we ' : '') + (holiday(ds) ? 'hol' : '') + '">' + bpCellHtml(it, ds, wk) + '</td>'; }).join('') + '</tr>';
+          days.map(function (ds) { var wd = wdOf(ds); return '<td class="' + (wd > 4 ? 'we ' : '') + (holiday(ds) ? 'hol ' : '') + (!wk && ds.slice(8) === '01' && ds !== days[0] ? 'ms' : '') + '">' + bpCellHtml(it, ds, wk) + '</td>'; }).join('') + '</tr>';
       });
     }
     h += '</tbody></table></div>';
