@@ -245,6 +245,22 @@ body.wide .rt .sl{min-width:170px;max-width:170px}
 .obit{padding:8px 0;border-bottom:1px dashed var(--line);font-size:.94rem}
 .obit:last-child{border-bottom:0}
 .rt.wk td,.rt.wk th{min-width:110px;height:48px}
+.rt.ma{table-layout:fixed;width:100%}
+.rt.ma th,.rt.ma td{min-width:0;height:auto;vertical-align:top;text-align:left;padding:8px;border:1px solid var(--line)}
+.rt.ma thead th{text-align:center;height:auto;padding:8px 4px;font-size:.85rem}
+.rt.ma .sl{width:190px;min-width:190px;max-width:190px;padding:10px}
+.rt.ma .sl.redn,.rt.ma .sl.redn b{color:#c0392b}
+.rt.ma .hn{font-size:.7rem;font-weight:600;color:#b36b00}
+.rt.ma td.hol{background:var(--warn-bg)}
+.rt.ma td{min-height:70px}
+.wob{display:block;width:100%;text-align:left;border:0;border-left:4px solid hsl(var(--h),48%,38%);background:hsl(var(--h),45%,94%);color:#14233a;font:inherit;font-size:.82rem;font-weight:600;border-radius:6px;padding:5px 8px;margin:0 0 4px;cursor:pointer}
+.wob .wt{display:block;font-size:.68rem;font-weight:700;color:#b36b00}
+.wob.bad{border-left-color:#c0392b;background:#fde2e2;color:#c0392b}.wob.bad .wt{color:#c0392b}
+.wob.warn{background:#fff1d6;border-left-color:#e08a00}
+.wob.hol{opacity:.6}
+.wob i.ok{color:#2e9e4a;font-style:normal}
+[data-theme=dark] .wob{color:#e8eef7;background:hsl(var(--h),30%,22%)}
+[data-theme=dark] .wob.bad{background:#4a1f1f;color:#ff9b9b}[data-theme=dark] .wob.warn{background:#4a3612}
 .rt.m3{width:auto;min-width:100%}
 .rt.m3 td,.rt.m3 th{min-width:36px}
 .rt .ms{border-left:3px solid var(--blue)}
@@ -1854,7 +1870,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (b.v === 'kalender') return h + bpRaster();
     if (b.v === 'woche') {
       var anyW = 0; for (var wi = 0; wi < 7; wi++) anyW += bpDay(isoDate(addDays(new Date(b.week + 'T12:00:00'), wi))).length;
-      return h + bpRaster() + (anyW ? '<button class="btn full" data-act="bpgen" data-scope="woche">Einsätze für diese Woche anlegen</button><p class="muted">Die Einsätze erscheinen dann bei deinen Mitarbeitern unter „Heute“ und „Woche“, mit Checkliste. Schon vorhandene Einsätze, Urlaubstage und Ruhetage werden übersprungen.</p>' : '');
+      return h + bpWocheMA() + (anyW ? '<button class="btn full" data-act="bpgen" data-scope="woche">Einsätze für diese Woche anlegen</button><p class="muted">Die Einsätze erscheinen dann bei deinen Mitarbeitern unter „Heute“ und „Woche“, mit Checkliste. Schon vorhandene Einsätze, Urlaubstage und Ruhetage werden übersprungen.</p>' : '');
     }
     if (!(S.d.bp || []).length) return h + '<div class="empty" style="margin-top:12px">Noch kein Stammplan. Gehe auf „Zuteilung“ und importiere deine Liste oder lege Einträge an.</div><div class="actions"><button class="btn small" data-act="bpview" data-v="zuteilung">Zur Zuteilung</button></div>';
     if (b.v === 'monat') {
@@ -1906,6 +1922,63 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       if (hasJob(it, ds)) inner += '<i class="ok">✓</i>';
     }
     return '<button class="cb" data-act="bpcell" data-i="' + esc(it.id) + '" data-d="' + ds + '">' + inner + '</button>';
+  }
+  function bpWocheMA() {
+    var b = S.bp, days = [];
+    for (var i = 0; i < 5; i++) days.push(addDs(b.week, i));
+    var list = (S.d.bp || []).filter(function (it) { return it.weekday !== null && it.weekday !== undefined; });
+    if (!list.length) return '<div class="empty" style="margin-top:12px">Noch kein Stammplan. Gehe auf „Zuteilung“ und importiere deine Liste.</div><div class="actions"><button class="btn small" data-act="bpview" data-v="zuteilung">Zur Zuteilung</button></div>';
+    var label = 'KW ' + isoWeek(b.week) + ' · ' + deDate(b.week).slice(0, 6) + ' – ' + deDate(days[4]);
+    var rows = {}, order = [], bad = [];
+    days.forEach(function (ds) {
+      bpDay(ds).forEach(function (it) {
+        var e = bpEmp(it, ds);
+        if (!e) { bad.push({ it: it, ds: ds }); return; }
+        if (!rows[e]) { rows[e] = []; order.push(e); }
+        rows[e].push({ it: it, ds: ds });
+      });
+    });
+    order.sort(function (a, c) { return empName(a).localeCompare(empName(c), 'de'); });
+    var today = isoDate(new Date());
+    function itemBtn(x, e) {
+      var it = x.it, ds = x.ds, o = bpOv(it, ds), cls = 'wob', tag = '';
+      var hue = e ? (empIdx(e) * 67 + 210) % 360 : 0;
+      if (!e) { cls += ' bad'; tag = 'nicht besetzt'; }
+      else if (holiday(ds)) { cls += ' hol'; tag = 'Feiertag'; }
+      else if (onLeave(e, ds)) { cls += ' warn'; tag = 'Urlaub'; }
+      else if (offDay(e, ds)) { cls += ' warn'; tag = 'arbeitet nicht'; }
+      else if (leaveAsked(e, ds)) { tag = 'Urlaub beantragt'; }
+      if (o && o.kind === 'ersatz') tag = (tag ? tag + ' · ' : '') + 'Ersatz';
+      if (bpShifted(it, ds)) tag = (tag ? tag + ' · ' : '') + 'verschoben';
+      return '<button class="' + cls + '" style="--h:' + hue + '" data-act="bpcell" data-i="' + esc(it.id) + '" data-d="' + ds + '">' + esc(bpName(it)) + (hasJob(it, ds) ? ' <i class="ok">✓</i>' : '') + (tag ? '<span class="wt">' + esc(tag) + '</span>' : '') + '</button>';
+    }
+    var h = bpNav(label);
+    if (S.d.bpoErr) h += '<div class="empty" style="margin-top:10px">Für Ersatz und Ausfall fehlt noch eine Tabelle in Supabase. Die Übersicht funktioniert trotzdem.</div>';
+    if (b.cell) h += bpCellPanel();
+    if (b.rowp) h += bpRowPanel();
+    h += '<div class="rwrap"><table class="rt ma"><thead><tr><th class="sl">Mitarbeiter</th>' + days.map(function (ds) {
+      var hol = holiday(ds);
+      return '<th class="' + (hol ? 'hol ' : '') + (ds === today ? 'tod' : '') + '"><button class="hb" data-act="bpday" data-d="' + ds + '">' + WDN[wdOf(ds)] + ' ' + deDate(ds).slice(0, 6) + (hol ? '<br><span class="hn">' + esc(hol) + '</span>' : '') + '</button></th>';
+    }).join('') + '</tr></thead><tbody>';
+    function rowFor(name, sub, cls, items, e) {
+      var r = '<tr><td class="sl ' + cls + '"><b>' + esc(name) + '</b><br><span class="muted">' + esc(sub) + '</span></td>';
+      days.forEach(function (ds) {
+        var its = items.filter(function (x) { return x.ds === ds; });
+        r += '<td class="' + (holiday(ds) ? 'hol' : '') + '">' + its.map(function (x) { return itemBtn(x, e); }).join('') + '</td>';
+      });
+      return r + '</tr>';
+    }
+    order.forEach(function (e) {
+      var its = rows[e], dd = {}; its.forEach(function (x) { dd[x.ds] = 1; });
+      h += rowFor(empName(e), Object.keys(dd).length + (Object.keys(dd).length === 1 ? ' Tag' : ' Tage') + ' · ' + its.length + (its.length === 1 ? ' Objekt' : ' Objekte'), '', its, e);
+    });
+    if (bad.length) {
+      var db = {}; bad.forEach(function (x) { db[x.ds] = 1; });
+      h += rowFor('nicht besetzt', bad.length + (bad.length === 1 ? ' Objekt' : ' Objekte'), 'redn', bad, null);
+    }
+    if (!order.length && !bad.length) h += '<tr><td colspan="6" class="muted" style="padding:18px;text-align:center">In dieser Woche ist nichts eingeplant.</td></tr>';
+    h += '</tbody></table></div><p class="muted" style="margin-top:8px">Tippe auf ein Objekt für Ersatz oder Ausfall, auf einen Wochentag für die Tagesansicht.</p>';
+    return h;
   }
   function bpRaster() {
     var b = S.bp, list = (S.d.bp || []).filter(function (it) { return it.weekday !== null && it.weekday !== undefined; });
