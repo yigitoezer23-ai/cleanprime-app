@@ -1822,9 +1822,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   function bpFlags(it, ds) {
     var f = [], e = bpEmp(it, ds), o = bpOv(it, ds);
     if (holiday(ds)) f.push('<span class="pill warn">Feiertag</span>');
-    if (bpShifted(it, ds)) f.push('<span class="pill">verschoben</span>');
+    if (bpShifted(it, ds) && !(o && o.kind === 'moved')) f.push('<span class="pill">verschoben</span>');
     if (o && o.kind === 'ersatz') f.push('<span class="pill">Ersatz</span>');
-    if (o && o.kind === 'moved') f.push('<span class="pill">verlegt von ' + WDN[wdOf(o.from)] + '</span>');
+    if (o && o.kind === 'moved') f.push('<span class="pill">verlegt von ' + WDL[it.weekday] + '</span>');
     if (!e) f.push('<span class="pill bad">nicht besetzt</span>');
     else {
       if (onLeave(e, ds)) f.push('<span class="pill warn">Urlaub</span>');
@@ -1961,8 +1961,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       else if (offDay(e, ds)) { cls += ' warn'; tag = 'arbeitet nicht'; }
       else if (leaveAsked(e, ds)) { tag = 'Urlaub beantragt'; }
       if (o && o.kind === 'ersatz') tag = (tag ? tag + ' · ' : '') + 'Ersatz';
-      if (o && o.kind === 'moved') tag = (tag ? tag + ' · ' : '') + 'verlegt von ' + WDN[wdOf(o.from)];
-      if (bpShifted(it, ds)) tag = (tag ? tag + ' · ' : '') + 'verschoben';
+      if (o && o.kind === 'moved') tag = (tag ? tag + ' · ' : '') + 'verlegt von ' + WDL[it.weekday];
+      if (bpShifted(it, ds) && !(o && o.kind === 'moved')) tag = (tag ? tag + ' · ' : '') + 'verschoben';
       return '<button class="' + cls + '" draggable="true" style="--h:' + hue + '" data-act="bpcell" data-i="' + esc(it.id) + '" data-d="' + ds + '">' + esc(bpName(it)) + (hasJob(it, ds) ? ' <i class="ok">✓</i>' : '') + (tag ? '<span class="wt">' + esc(tag) + '</span>' : '') + '</button>';
     }
     var h = bpNav(label);
@@ -2079,7 +2079,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     var c = S.bp.cell, it = (S.d.bp || []).filter(function (x) { return x.id === c.id; })[0]; if (!it) return '';
     var o = bpOv(it, c.ds), e = bpEmp(it, c.ds), hol = holiday(c.ds);
     return '<div class="card" style="margin-top:10px;border-color:var(--blue)"><b>' + esc(bpName(it)) + '</b><div class="muted">' + WDL[wdOf(c.ds)] + ', ' + deDate(c.ds) + (hol ? ' · ' + esc(hol) : '') + '</div>' +
-      '<div class="muted" style="margin-top:4px">Standard: ' + esc(it.employee_id ? empName(it.employee_id) : 'nicht besetzt') + (o ? ' · Jetzt: ' + (o.kind === 'ersatz' ? 'Ersatz ' + esc(empName(o.employee_id)) : o.kind === 'ausfall' ? 'fällt aus' : o.kind === 'moved' ? 'verlegt von ' + WDL[wdOf(o.from)] : 'nicht besetzt') : '') + '</div>' +
+      '<div class="muted" style="margin-top:4px">Standard: ' + esc(it.employee_id ? empName(it.employee_id) : 'nicht besetzt') + (o ? ' · Jetzt: ' + (o.kind === 'ersatz' ? 'Ersatz ' + esc(empName(o.employee_id)) : o.kind === 'ausfall' ? 'fällt aus' : o.kind === 'moved' ? 'verlegt von ' + WDL[it.weekday] : 'nicht besetzt') : '') + '</div>' +
       '<label class="f" for="bpo-emp">Ersatz</label>' + bpEmpSelect('id="bpo-emp"', o && o.kind === 'ersatz' ? o.employee_id : '', 'Mitarbeiter wählen') +
       '<div class="actions"><button class="btn small" data-act="bpo" data-k="ersatz">Ersatz setzen</button><button class="btn small ghost" data-act="bpo" data-k="offen">Nicht besetzt</button><button class="btn small ghost" data-act="bpo" data-k="ausfall">Fällt aus</button>' +
       (o ? '<button class="btn small ghost" data-act="bpo" data-k="std">Zurück zu Standard</button>' : '') + '<button class="btn small ghost" data-act="bpcellx">Schließen</button></div></div>';
