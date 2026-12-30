@@ -264,7 +264,8 @@ body.wide .rt .sl{min-width:170px;max-width:170px}
 [data-theme=dark] .wob{color:#e8eef7;background:hsl(var(--h),30%,22%)}
 [data-theme=dark] .wob.bad{background:#4a1f1f;color:#ff9b9b}[data-theme=dark] .wob.warn{background:#4a3612}
 .rt.m3{width:auto;min-width:100%}
-.rt.m3 td,.rt.m3 th{min-width:36px}
+.rt.m3 td,.rt.m3 th{min-width:30px}
+@media (min-width:800px){body.wide .rt.m3 td,body.wide .rt.m3 th{min-width:max(30px,calc((100vw - 56px - 170px - 24px) / var(--dm)))}body.wide .rt.m3 th.mth{min-width:0}}
 .rt .ms{border-left:3px solid var(--blue)}
 .rt.m3 thead tr.mh th{height:26px;top:0}
 .rt.m3 thead tr:nth-child(2) th{top:26px}
@@ -1857,7 +1858,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     var b = S.bp, on = (b.v === 'kalender' || b.v === 'monat') ? 'kalender' : (b.v === 'woche') ? 'woche' : (b.v === 'tag') ? 'tag' : '';
     function btn(v, t) { return '<button class="btn small' + (on === v ? '' : ' ghost') + '" data-act="bpview" data-v="' + v + '">' + t + '</button>'; }
     return '<div class="row" style="margin-top:22px;align-items:center"><h3 style="font-size:1.15rem">Besetzungsplan</h3>' + (b.v === 'zuteilung' ? '' : '<button class="btn small ghost" data-act="bpview" data-v="zuteilung">Objekte &amp; Zuteilung</button>') + '</div>' +
-      '<div class="actions">' + btn('kalender', 'Kalender') + btn('woche', 'Woche') + btn('tag', 'Tag') + '</div>';
+      '<div class="actions">' + btn('kalender', 'Monat') + btn('woche', 'Woche') + btn('tag', 'Tag') + '</div>';
   }
   function bpNav(label) {
     return '<div class="row" style="margin-top:14px;align-items:center;justify-content:center;gap:18px"><button class="btn small ghost" data-act="bpprev" style="min-width:44px">‹</button><b style="text-align:center">' + label + '</b><button class="btn small ghost" data-act="bpnext" style="min-width:44px">›</button></div>';
@@ -1983,13 +1984,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     var b = S.bp, list = (S.d.bp || []).filter(function (it) { return it.weekday !== null && it.weekday !== undefined; });
     var h = '';
     if (!list.length) return '<div class="empty" style="margin-top:12px">Noch kein Stammplan. Gehe auf „Zuteilung“ und importiere deine Liste.</div><div class="actions"><button class="btn small" data-act="bpview" data-v="zuteilung">Zur Zuteilung</button></div>';
-    var days = [], label;
+    var days = [], label, dm0 = 31;
     var wk = b.v === 'woche';
     if (wk) {
       for (var i = 0; i < 7; i++) days.push(isoDate(addDays(new Date(b.week + 'T12:00:00'), i)));
       label = 'KW ' + isoWeek(b.week) + ' · ' + deDate(b.week).slice(0, 6) + ' – ' + deDate(weekEnd(b.week));
     } else {
       var y = +b.month.slice(0, 4), m = +b.month.slice(5) - 1;
+      dm0 = new Date(y, m + 1, 0, 12).getDate();
       for (var mo = 0; mo < 3; mo++) {
         var d0 = new Date(y, m + mo, 1, 12), n = new Date(y, m + mo + 1, 0, 12).getDate(), pre = d0.getFullYear() + '-' + pad(d0.getMonth() + 1);
         for (var k = 1; k <= n; k++) days.push(pre + '-' + pad(k));
@@ -2009,7 +2011,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       days.forEach(function (ds) { var mk = ds.slice(0, 7); if (mk !== gm) { groups.push({ mk: mk, n: 0 }); gm = mk; } groups[groups.length - 1].n++; });
       mhead = '<tr class="mh"><th class="sl" rowspan="2">Objekt</th>' + groups.map(function (g, gi) { return '<th colspan="' + g.n + '" class="mth' + (gi ? ' ms' : '') + '">' + new Date(+g.mk.slice(0, 4), +g.mk.slice(5) - 1, 1, 12).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }) + '</th>'; }).join('') + '</tr>';
     }
-    h += '<div class="rwrap"><table class="rt' + (wk ? ' wk' : ' m3') + '"><thead>' + mhead + '<tr>' + (wk ? '<th class="sl">Objekt</th>' : '') + days.map(function (ds) {
+    h += '<div class="rwrap"><table class="rt' + (wk ? ' wk' : ' m3') + '"' + (wk ? '' : ' style="--dm:' + dm0 + '"') + '><thead>' + mhead + '<tr>' + (wk ? '<th class="sl">Objekt</th>' : '') + days.map(function (ds) {
       var wd = wdOf(ds), hol = holiday(ds);
       return '<th class="' + (wd > 4 ? 'we ' : '') + (hol ? 'hol ' : '') + (ds === today ? 'tod ' : '') + (!wk && ds.slice(8) === '01' && ds !== days[0] ? 'ms' : '') + '" title="' + esc(hol) + '"><button class="hb" data-act="bpday" data-d="' + ds + '">' + WDN[wd] + '<br><b>' + (+ds.slice(8)) + '</b></button></th>';
     }).join('') + '</tr></thead><tbody>';
