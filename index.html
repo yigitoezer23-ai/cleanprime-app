@@ -1766,6 +1766,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   function bpShifted(it, ds) { return shiftEmp(it) && wdOf(ds) !== 4; }
   function bpActive(it, ds) {
     if (it.weekday === null || it.weekday === undefined) return false;
+    var own0 = bpOwn(it, ds); if (own0 && own0.kind === 'verlegt') return false;
+    if (bpMovedIn(it, ds)) return true;
     var sh = shiftEmp(it);
     if (wdOf(ds) === it.weekday) {
       if (sh && holiday(ds)) return false;
@@ -1795,10 +1797,16 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     }
     return HOL[y][ds] || '';
   }
-  function bpOv(it, ds) { var l = (S.d.bpo || []).filter(function (o) { return o.plan_item_id === it.id && o.day === ds; }); return l[0] || null; }
+  function bpOwn(it, ds) { return (S.d.bpo || []).filter(function (o) { return o.plan_item_id === it.id && o.day === ds; })[0] || null; }
+  function bpMovedIn(it, ds) { return (S.d.bpo || []).filter(function (o) { return o.plan_item_id === it.id && o.kind === 'verlegt' && o.to_day === ds; })[0] || null; }
+  function bpOv(it, ds) {
+    var own = bpOwn(it, ds); if (own) return own;
+    var mi = bpMovedIn(it, ds);
+    return mi ? { kind: 'moved', employee_id: mi.employee_id, from: mi.day, id: mi.id } : null;
+  }
   function bpEmp(it, ds) {
     var o = bpOv(it, ds);
-    if (o) return o.kind === 'ersatz' ? (o.employee_id || null) : null;
+    if (o) return o.kind === 'ersatz' ? (o.employee_id || null) : o.kind === 'moved' ? (o.employee_id || it.employee_id || null) : null;
     return it.employee_id || null;
   }
   function bpDay(ds) { return (S.d.bp || []).filter(function (it) { if (!bpActive(it, ds)) return false; var o = bpOv(it, ds); return !(o && o.kind === 'ausfall'); }); }
@@ -1816,6 +1824,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     if (holiday(ds)) f.push('<span class="pill warn">Feiertag</span>');
     if (bpShifted(it, ds)) f.push('<span class="pill">verschoben</span>');
     if (o && o.kind === 'ersatz') f.push('<span class="pill">Ersatz</span>');
+    if (o && o.kind === 'moved') f.push('<span class="pill">verlegt von ' + WDN[wdOf(o.from)] + '</span>');
     if (!e) f.push('<span class="pill bad">nicht besetzt</span>');
     else {
       if (onLeave(e, ds)) f.push('<span class="pill warn">Urlaub</span>');
@@ -1952,12 +1961,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       else if (offDay(e, ds)) { cls += ' warn'; tag = 'arbeitet nicht'; }
       else if (leaveAsked(e, ds)) { tag = 'Urlaub beantragt'; }
       if (o && o.kind === 'ersatz') tag = (tag ? tag + ' · ' : '') + 'Ersatz';
+      if (o && o.kind === 'moved') tag = (tag ? tag + ' · ' : '') + 'verlegt von ' + WDN[wdOf(o.from)];
       if (bpShifted(it, ds)) tag = (tag ? tag + ' · ' : '') + 'verschoben';
       return '<button class="' + cls + '" draggable="true" style="--h:' + hue + '" data-act="bpcell" data-i="' + esc(it.id) + '" data-d="' + ds + '">' + esc(bpName(it)) + (hasJob(it, ds) ? ' <i class="ok">✓</i>' : '') + (tag ? '<span class="wt">' + esc(tag) + '</span>' : '') + '</button>';
     }
     var h = bpNav(label);
     if (S.d.bpoErr) h += '<div class="empty" style="margin-top:10px">Für Ersatz und Ausfall fehlt noch eine Tabelle in Supabase. Die Übersicht funktioniert trotzdem.</div>';
-    if (b.mv) h += bpMovePanel();
     if (b.cell) h += bpCellPanel();
     if (b.rowp) h += bpRowPanel();
     h += '<div class="rwrap"><table class="rt ma"><thead><tr><th class="sl">Mitarbeiter</th>' + days.map(function (ds) {
@@ -1977,7 +1986,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       h += rowFor(empName(e), Object.keys(dd).length + (Object.keys(dd).length === 1 ? ' Tag' : ' Tage') + ' · ' + its.length + (its.length === 1 ? ' Objekt' : ' Objekte'), '', its, e);
     });
     h += rowFor('nicht besetzt', bad.length + (bad.length === 1 ? ' Objekt' : ' Objekte'), 'redn', bad, null);
-    h += '</tbody></table></div><p class="muted" style="margin-top:8px"><b>Ziehen und Ablegen:</b> Objekt in die Zeile eines anderen Mitarbeiters ziehen = Ersatz für diesen Tag. In die Zeile „nicht besetzt“ = für diesen Tag offen. Auf einen anderen Wochentag ziehen = Stammplan dauerhaft verlegen (mit Rückfrage). Tippen auf ein Objekt öffnet die Einzelheiten, Tippen auf den Wochentag die Tagesansicht.</p>';
+    h += '</tbody></table></div><p class="muted" style="margin-top:8px"><b>Ziehen und Ablegen:</b> Objekt in die Zeile eines anderen Mitarbeiters ziehen = Ersatz für diesen Tag. In die Zeile „nicht besetzt“ = für diesen Tag offen. Zurückziehen macht es rückgängig. Auf einen anderen Wochentag ziehen = nur für diese Woche verlegen. Alle anderen Wochen bleiben wie im Stammplan. Tippen auf ein Objekt öffnet die Einzelheiten, Tippen auf den Wochentag die Tagesansicht.</p>';
     return h;
   }
   function bpRaster() {
@@ -2070,7 +2079,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     var c = S.bp.cell, it = (S.d.bp || []).filter(function (x) { return x.id === c.id; })[0]; if (!it) return '';
     var o = bpOv(it, c.ds), e = bpEmp(it, c.ds), hol = holiday(c.ds);
     return '<div class="card" style="margin-top:10px;border-color:var(--blue)"><b>' + esc(bpName(it)) + '</b><div class="muted">' + WDL[wdOf(c.ds)] + ', ' + deDate(c.ds) + (hol ? ' · ' + esc(hol) : '') + '</div>' +
-      '<div class="muted" style="margin-top:4px">Standard: ' + esc(it.employee_id ? empName(it.employee_id) : 'nicht besetzt') + (o ? ' · Jetzt: ' + (o.kind === 'ersatz' ? 'Ersatz ' + esc(empName(o.employee_id)) : o.kind === 'ausfall' ? 'fällt aus' : 'nicht besetzt') : '') + '</div>' +
+      '<div class="muted" style="margin-top:4px">Standard: ' + esc(it.employee_id ? empName(it.employee_id) : 'nicht besetzt') + (o ? ' · Jetzt: ' + (o.kind === 'ersatz' ? 'Ersatz ' + esc(empName(o.employee_id)) : o.kind === 'ausfall' ? 'fällt aus' : o.kind === 'moved' ? 'verlegt von ' + WDL[wdOf(o.from)] : 'nicht besetzt') : '') + '</div>' +
       '<label class="f" for="bpo-emp">Ersatz</label>' + bpEmpSelect('id="bpo-emp"', o && o.kind === 'ersatz' ? o.employee_id : '', 'Mitarbeiter wählen') +
       '<div class="actions"><button class="btn small" data-act="bpo" data-k="ersatz">Ersatz setzen</button><button class="btn small ghost" data-act="bpo" data-k="offen">Nicht besetzt</button><button class="btn small ghost" data-act="bpo" data-k="ausfall">Fällt aus</button>' +
       (o ? '<button class="btn small ghost" data-act="bpo" data-k="std">Zurück zu Standard</button>' : '') + '<button class="btn small ghost" data-act="bpcellx">Schließen</button></div></div>';
@@ -2079,6 +2088,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     var c = S.bp.cell; if (!c || S.busy) return;
     if (S.d.bpoErr) { toast('Bitte zuerst den SQL-Teil für den Ersatz in Supabase ausführen.', true); return; }
     var ex = (S.d.bpo || []).filter(function (o) { return o.plan_item_id === c.id && o.day === c.ds; })[0], req;
+    var itx = (S.d.bp || []).filter(function (x) { return x.id === c.id; })[0], mi0 = itx && bpMovedIn(itx, c.ds);
+    if (kind === 'std' && mi0) ex = mi0;
     if (kind === 'std') req = ex ? api('DELETE', 'plan_overrides?id=eq.' + ex.id) : Promise.resolve();
     else {
       var emp = null;
@@ -2098,23 +2109,35 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   }
   function bpDrop(id, from, to, emp) {
     var it = (S.d.bp || []).filter(function (x) { return x.id === id; })[0]; if (!it || S.busy) return;
-    var cur = bpEmp(it, from) || 'none';
+    if (S.d.bpoErr) { toast('Bitte zuerst den SQL-Teil für Ersatz und Verlegen in Supabase ausführen.', true); return; }
+    var base = it.employee_id || 'none', own = bpOwn(it, from), mi = bpMovedIn(it, from), req;
     if (to !== from) {
-      if (bpShifted(it, from)) { toast('Dieses Objekt ist verschoben. Bitte den Freitag im Stammplan ändern.', true); return; }
-      if (wdOf(to) > 4 || wdOf(to) === it.weekday) { return; }
-      S.bp.mv = { id: id, from: from, to: to, emp: emp }; S.bp.cell = null; rerender(); return;
-    }
-    if (emp === cur) return;
-    if (S.d.bpoErr) { toast('Bitte zuerst den SQL-Teil für den Ersatz in Supabase ausführen.', true); return; }
-    var ex = (S.d.bpo || []).filter(function (o) { return o.plan_item_id === id && o.day === from; })[0], req;
-    var base = it.employee_id || 'none';
-    if (emp === base) req = ex ? api('DELETE', 'plan_overrides?id=eq.' + ex.id) : Promise.resolve();
-    else {
-      var body = emp === 'none' ? { kind: 'offen', employee_id: null } : { kind: 'ersatz', employee_id: emp };
-      req = ex ? api('PATCH', 'plan_overrides?id=eq.' + ex.id, body) : api('POST', 'plan_overrides', { plan_item_id: id, day: from, kind: body.kind, employee_id: body.employee_id });
+      if (wdOf(to) > 4) return;
+      var empVal = (emp !== 'none' && emp !== base) ? emp : null;
+      if (mi) {
+        if (emp === 'none' || emp === (mi.employee_id || base)) empVal = mi.employee_id || null;
+        req = (to === mi.day) ? api('DELETE', 'plan_overrides?id=eq.' + mi.id) : api('PATCH', 'plan_overrides?id=eq.' + mi.id, { to_day: to, employee_id: empVal });
+      } else {
+        if (empVal === null && own && own.kind === 'ersatz') empVal = own.employee_id || null;
+        var body = { kind: 'verlegt', to_day: to, employee_id: empVal };
+        req = own ? api('PATCH', 'plan_overrides?id=eq.' + own.id, body) : api('POST', 'plan_overrides', { plan_item_id: id, day: from, kind: 'verlegt', to_day: to, employee_id: empVal });
+      }
+    } else if (mi) {
+      if (emp === 'none') return;
+      var ne = emp === base ? null : emp;
+      if (ne === (mi.employee_id || null)) return;
+      req = api('PATCH', 'plan_overrides?id=eq.' + mi.id, { employee_id: ne });
+    } else {
+      var cur = bpEmp(it, from) || 'none';
+      if (emp === cur) return;
+      if (emp === base) req = own ? api('DELETE', 'plan_overrides?id=eq.' + own.id) : Promise.resolve();
+      else {
+        var b2 = emp === 'none' ? { kind: 'offen', employee_id: null } : { kind: 'ersatz', employee_id: emp };
+        req = own ? api('PATCH', 'plan_overrides?id=eq.' + own.id, b2) : api('POST', 'plan_overrides', { plan_item_id: id, day: from, kind: b2.kind, employee_id: b2.employee_id });
+      }
     }
     S.busy = true;
-    req.then(function () { S.busy = false; S.bp.cell = null; toast('Gespeichert.'); loadView(); }).catch(function (e) { S.busy = false; toast(e.message, true); });
+    req.then(function () { S.busy = false; S.bp.cell = null; toast('Gespeichert.'); loadView(); }).catch(function (e) { S.busy = false; toast(/to_day/.test(e.message || '') ? 'Bitte zuerst den neuen SQL-Teil in Supabase ausführen (Spalte to_day).' : e.message, true); });
   }
   function bpMoveOk() {
     var m = S.bp.mv; if (!m || S.busy) return;
