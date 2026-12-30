@@ -1860,8 +1860,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
       '<div class="actions">' + btn('kalender', 'Kalender') + btn('woche', 'Woche') + btn('tag', 'Tag') + '</div>';
   }
   function bpNav(label) {
-    return '<div class="row" style="margin-top:14px;align-items:center;justify-content:center;gap:18px"><button class="btn small ghost" data-act="bpprev" style="min-width:44px">‹</button><b style="text-align:center">' + label + '</b><button class="btn small ghost" data-act="bpnext" style="min-width:44px">›</button></div>' +
-      '<div class="actions" style="justify-content:center;margin-top:6px"><button class="link" data-act="bptoday">Heute</button></div>';
+    return '<div class="row" style="margin-top:14px;align-items:center;justify-content:center;gap:18px"><button class="btn small ghost" data-act="bpprev" style="min-width:44px">‹</button><b style="text-align:center">' + label + '</b><button class="btn small ghost" data-act="bpnext" style="min-width:44px">›</button></div>';
   }
   function viewBesetzung() {
     var b = S.bp, h = bpHead();
@@ -1940,7 +1939,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
         rows[e].push({ it: it, ds: ds });
       });
     });
-    bpStaff().forEach(function (pp) { if (!rows[pp.id]) { rows[pp.id] = []; order.push(pp.id); } });
+    bpStaff().forEach(function (pp) { if (!rows[pp.id] && pp.role !== 'chef') { rows[pp.id] = []; order.push(pp.id); } });
     order.sort(function (a, c) { return empName(a).localeCompare(empName(c), 'de'); });
     var today = isoDate(new Date());
     function itemBtn(x, e) {
